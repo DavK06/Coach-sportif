@@ -1,0 +1,668 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revenue to cash FEC</title>
+<meta name="claude:search" content="Outil d'audit du chiffre d'affaires qui importe les fichiers des écritures comptables (FEC) N et N-1, construit le schéma d'écriture de chaque écriture et rapproche le chiffre d'affaires TTC des encaissements clients. Tableau de rapprochement, cascade des écarts, liste des schémas, rubrique Autres, écritures déséquilibrées et export Excel. Aussi appelé revenue to cash, cash to sales ou analyse des contreparties du CA.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b0b0b);--ink:light-dark(#111111,#f1f1f1);--mute:light-dark(#5e5e5e,#a3a3a3);--line:light-dark(#e3e3e3,#2a2a2a);--soft:light-dark(#f5f5f5,#161616);--mint:#b8f5d0;--mintInk:light-dark(#0f6b3f,#b8f5d0);--field:light-dark(#b8f5d0,#101a14);--fieldInk:light-dark(#0b0b0b,#b8f5d0);--neg:light-dark(#111111,#e8e8e8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,system-ui,sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px);font-weight:700}
+h2{font-size:clamp(22px,2.6vw,30px);font-weight:700;margin-bottom:12px}
+h3{font-size:18px;font-weight:700;margin:18px 0 8px}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+p{margin:0 0 10px}
+.mute{color:var(--mute)}
+.small{font-size:14px}
+button,.btn,select,input[type=text]{font:inherit;font-size:16px;min-height:44px;border-radius:8px}
+button,.btn{border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);padding:8px 16px;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;gap:8px}
+button.pri{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,.btn:focus-within,select:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible,tr[tabindex]:focus-visible{outline:3px solid var(--mintInk);outline-offset:2px}
+select,input[type=text]{border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:8px 10px}
+textarea{font:14px/1.4 ui-monospace,Menlo,monospace;width:100%;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);padding:8px}
+header.band{border-bottom:1px solid var(--line)}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between}
+.imports{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin-top:18px}
+.drop{border:1.5px dashed var(--mute);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;cursor:pointer;position:relative}
+.drop.on{border-color:var(--mintInk);background:var(--soft)}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.drop b{font-family:"Space Grotesk",sans-serif;font-size:18px}
+.drop span{font-size:14px;color:var(--mute);overflow-wrap:anywhere}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px;align-items:center}
+#status{font-size:14px;color:var(--mute)}
+.prog{height:6px;background:var(--soft);border-radius:3px;overflow:hidden;margin-top:8px;display:none}
+.prog i{display:block;height:100%;width:0;background:var(--mintInk)}
+details.params{margin-top:14px;border:1px solid var(--line);border-radius:10px;padding:10px 14px}
+details.params summary{cursor:pointer;font-weight:600;min-height:28px}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;margin-top:12px}
+.pgrid label{font-size:14px;font-weight:600;display:flex;flex-direction:column;gap:4px}
+.pgrid label input{font-size:16px;font-weight:400}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr)}
+.hero .fld{background:var(--field);color:var(--fieldInk);padding:clamp(22px,3.5vw,48px) max(5vw,16px)}
+.hero .chart{padding:clamp(22px,3.5vw,48px) max(5vw,16px);border-bottom:1px solid var(--line)}
+@media(max-width:860px){.hero{grid-template-columns:minmax(0,1fr)}}
+.kicker{font-size:15px;font-weight:600}
+.big{font-family:"Space Grotesk",sans-serif;font-size:clamp(40px,6vw,68px);font-weight:700;line-height:1;margin:10px 0 6px;white-space:nowrap}
+.kpis{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 20px;margin-top:22px}
+.kpis div{border-top:1.5px solid currentColor;padding-top:6px}
+.kpis b{display:block;font-family:"Space Grotesk",sans-serif;font-size:22px;white-space:nowrap}
+.kpis span{font-size:14px}
+.wf{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.wfr{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) minmax(0,120px);gap:10px;align-items:center;font-size:14px}
+.wfr .tr{position:relative;height:22px;background:var(--soft);border-radius:3px}
+.wfr .tr i{position:absolute;top:0;bottom:0;border-radius:3px}
+.wfr .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wfr.tot{font-weight:700}
+.i-pos{background:var(--mintInk)}.i-neg{background:var(--neg)}.i-tot{background:var(--ink)}
+@media(max-width:520px){.wfr{grid-template-columns:minmax(0,1fr) minmax(0,110px)}.wfr .tr{grid-column:1/-1;order:3}}
+nav.tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:5}
+nav.tabs a{flex:none;padding:12px 14px;color:var(--mute);text-decoration:none;font-weight:600;border-bottom:3px solid transparent;min-height:44px}
+nav.tabs a.on{color:var(--ink);border-color:var(--ink)}
+.yr{display:flex;gap:8px;align-items:center;margin-bottom:14px;flex-wrap:wrap}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.sub td{font-weight:700;background:var(--soft)}
+tr.grand td{font-weight:700;border-top:2px solid var(--ink);font-size:16px}
+tr.ecart td{font-weight:700;background:var(--field);color:var(--fieldInk)}
+tr.cat{cursor:pointer}
+tr.cat:hover td{background:var(--soft)}
+tr.cat td:first-child::before{content:"▸ ";color:var(--mute)}
+tr.cat.open td:first-child::before{content:"▾ "}
+tr.det td{background:var(--soft);padding:6px 10px 14px 28px}
+.chip{display:inline-block;font-size:13px;padding:1px 8px;border-radius:10px;background:var(--soft);border:1px solid var(--line);margin:1px 3px 1px 0;white-space:nowrap}
+.chip.m{background:var(--mint);color:#0b0b0b;border-color:transparent}
+.sch{font-family:ui-monospace,Menlo,monospace;font-size:14px;white-space:nowrap}
+a.lk{color:inherit;text-decoration:underline;text-decoration-color:var(--mute);cursor:pointer}
+.filters{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px;align-items:center}
+.filters input[type=text]{flex:1 1 220px}
+.note{font-size:14px;color:var(--mute);margin-top:10px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:24px}
+section[data-tab]{display:none}
+section[data-tab].on{display:block}
+#ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;z-index:20;padding:16px;overflow:auto}
+#ov.on{display:block}
+#ov .box{background:var(--bg);color:var(--ink);max-width:1100px;margin:4vh auto;border-radius:12px;padding:20px;border:1px solid var(--line)}
+#ov .hd{display:flex;justify-content:space-between;gap:12px;align-items:start;margin-bottom:12px}
+.empty{padding:40px 0;color:var(--mute)}
+.ok{color:var(--mintInk);font-weight:600}
+.warn{font-weight:700}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.prog i{transition:width .2s}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+ <div class="wrap">
+  <div class="top">
+   <div>
+    <h1>Revenue to cash</h1>
+    <p class="mute" style="margin-top:8px;max-width:70ch">Rapprochement du chiffre d'affaires TTC et des encaissements clients à partir des FEC, par schéma d'écriture. Les fichiers sont traités dans votre navigateur : aucune donnée n'est envoyée.</p>
+   </div>
+  </div>
+  <div class="imports">
+   <label class="drop" id="dN"><b>FEC exercice N</b><span id="fN">Déposer ou choisir le fichier (.txt, .csv)</span><input type="file" id="inN" accept=".txt,.csv,.tsv,.dat,text/plain"></label>
+   <label class="drop" id="dN1"><b>FEC exercice N-1</b><span id="fN1">Facultatif : comparatif et contrôle des à-nouveaux</span><input type="file" id="inN1" accept=".txt,.csv,.tsv,.dat,text/plain"></label>
+  </div>
+  <div class="acts">
+   <button class="pri" id="run" disabled>Lancer l'analyse</button>
+   <button id="demo">Charger l'exemple</button>
+   <button id="xls" disabled>Exporter en Excel</button>
+   <span id="status"></span>
+  </div>
+  <div class="prog" id="prog"><i></i></div>
+  <details class="params">
+   <summary>Paramétrage des comptes et des schémas</summary>
+   <p class="small mute" style="margin-top:8px">Préfixes de comptes séparés par des virgules. Le compte est rattaché au préfixe le plus long. Les racines de schéma sont conservées telles quelles ; les autres comptes sont tronqués à 3 chiffres.</p>
+   <div class="pgrid" id="pgrid"></div>
+   <div class="pgrid">
+    <label>Clé d'écriture<select id="pkey"><option value="je">Journal + N° écriture</option><option value="jed">Journal + N° écriture + date</option><option value="e">N° écriture seul</option></select></label>
+    <label>Journaux d'à-nouveaux (vide = détection auto)<input type="text" id="pan" placeholder="AN, RAN"></label>
+   </div>
+   <div class="acts"><button id="preset">Rétablir le paramétrage par défaut</button></div>
+  </div>
+ </div>
+</header>
+
+<div class="hero" id="hero">
+ <div class="fld">
+  <div class="kicker" id="hk">Écart encaissements / CA TTC</div>
+  <div class="big" id="hbig">—</div>
+  <div id="hsub" class="small"></div>
+  <div class="kpis" id="hkpi"></div>
+ </div>
+ <div class="chart">
+  <h3 style="margin-top:0" id="wft">Du chiffre d'affaires TTC aux encaissements</h3>
+  <div class="wf" id="wf"><p class="empty">Importez un FEC ou chargez l'exemple.</p></div>
+ </div>
+</div>
+
+<nav class="tabs" id="tabs">
+ <a href="#rapprochement" data-t="rapprochement">Rapprochement</a>
+ <a href="#schemas" data-t="schemas">Schémas d'écriture</a>
+ <a href="#autres" data-t="autres">Autres</a>
+ <a href="#cadrage" data-t="cadrage">Cadrage</a>
+ <a href="#desequilibrees" data-t="desequilibrees">Écritures déséquilibrées</a>
+ <a href="#methode" data-t="methode">Méthode</a>
+</nav>
+
+<main class="band"><div class="wrap">
+ <section data-tab="rapprochement">
+  <h2>Rapprochement CA TTC / encaissements</h2>
+  <p class="small mute">Montants en sens trésorerie : un montant positif augmente les encaissements attendus. Cliquez sur une ligne pour voir ses schémas d'écriture.</p>
+  <div class="scroll"><table id="trec"></table></div>
+ </section>
+ <section data-tab="schemas">
+  <h2>Schémas d'écriture</h2>
+  <div class="yr" id="yrS"></div>
+  <div class="filters">
+   <input type="text" id="qS" placeholder="Rechercher un schéma, ex. 411|5">
+   <select id="popS"><option value="">Toutes populations</option><option value="CA">Chiffre d'affaires</option><option value="CRE">Créances clients</option><option value="EFF">Effets</option></select>
+   <select id="stS"><option value="">Tous statuts</option><option value="id">Identifiés</option><option value="comp">Encaissements compensés</option><option value="aut">Avec Autres</option></select>
+  </div>
+  <div class="scroll"><table id="tsch" class="stack"></table></div>
+  <p class="note" id="nsch"></p>
+ </section>
+ <section data-tab="autres">
+  <h2>Autres : contreparties non identifiées</h2>
+  <p class="small mute">Schémas dont au moins une ligne n'entre dans aucune catégorie typique. À analyser et justifier.</p>
+  <div class="yr" id="yrA"></div>
+  <div id="autres"></div>
+ </section>
+ <section data-tab="cadrage">
+  <h2>Cadrage</h2>
+  <div class="yr" id="yrC"></div>
+  <div class="grid2">
+   <div><h3>Cadrage préalable</h3><div class="scroll"><table id="tcp"></table></div></div>
+   <div><h3>Cadrage comptabilité</h3><div class="scroll"><table id="tcc"></table></div>
+    <p class="note">L'analyse retient le mouvement des comptes de régularisation et d'acomptes au sein des écritures de CA (ou de créances pour les acomptes 2). Un écart avec le mouvement de la balance vient d'écritures sans contrepartie CA (ex. 418 / 791) et n'est pas en soi une anomalie.</p></div>
+  </div>
+  <h3>Continuité N-1 → N (soldes de clôture N-1 / à-nouveaux N)</h3>
+  <div class="scroll"><table id="tcont"></table></div>
+ </section>
+ <section data-tab="desequilibrees">
+  <h2>Écritures déséquilibrées</h2>
+  <div class="yr" id="yrD"></div>
+  <div class="scroll"><table id="tdes"></table></div>
+ </section>
+ <section data-tab="methode">
+  <h2>Méthode</h2>
+  <div class="grid2">
+   <div>
+    <h3>1. Schéma d'écriture</h3>
+    <p>Pour chaque écriture (clé journal + numéro), les comptes des lignes sont ramenés à leur racine de schéma (5, 70, 4457, 44587, 4191, 4198 ou les 3 premiers chiffres), dédoublonnés et rangés en ordre croissant : <span class="sch">|411|4457|70|</span>. Les journaux d'à-nouveaux sont exclus.</p>
+    <h3>2. Populations</h3>
+    <p><b>CA</b> : écritures contenant un compte 70. <b>Créances</b> : écritures contenant 410/411/412 sans 70. <b>Effets</b> : écritures contenant 413 sans 70 ni créances. Les autres écritures sont hors périmètre.</p>
+    <h3>3. Catégories</h3>
+    <p>Chaque ligne d'une écriture du périmètre reçoit une catégorie selon son compte et sa population. Une ligne non typique va en Autres (1) pour le CA, Autres (2) pour les créances, Autres (3) pour les effets.</p>
+   </div>
+   <div>
+    <h3>4. Encaissements compensés</h3>
+    <p>Une écriture qui contient de la trésorerie et au moins un compte atypique est dite compensée. Sa trésorerie est isolée en encaissements compensés ; pour les créances, les lignes atypiques (frais bancaires, escomptes, fournisseurs) vont en déductions sur encaissements.</p>
+    <h3>5. Rapprochement</h3>
+    <p>CA HT + TVA collectée = CA TTC ; ± variation des créances et effets, régularisations, acomptes, comptes intermédiaires, compensations et Autres = encaissements attendus. L'écart avec les encaissements comptabilisés doit être nul ; sinon il s'explique par les écritures déséquilibrées.</p>
+    <h3>Limites</h3>
+    <p>La procédure couvre la réalité et la mesure du CA, pas la séparation des exercices. Le solde clients de clôture reste à couvrir par d'autres procédures (encaissements post-clôture, circularisation).</p>
+   </div>
+  </div>
+ </section>
+</div></main>
+
+<div id="ov" role="dialog" aria-modal="true"><div class="box"><div class="hd"><div id="ovt"></div><button id="ovc">Fermer</button></div><div id="ovb"></div></div></div>
+
+<script>
+{
+/* ---------- Paramétrage ---------- */
+const DEF={ca:'70',tva:'4457',tvr:'44587',cli:'410,411,412',eff:'413',fae:'418',aae:'4198',aco:'4191',pca:'487',tre:'5',int:'47,451,455,467',frn:'400,401,402,403,404,408',roots:'5,70,4457,44587,4191,4198'};
+const PLAB={ca:"Chiffre d'affaires",tva:'TVA collectée',tvr:'TVA sur régularisations',cli:'Créances clients',eff:"Effets à l'encaissement",fae:'Factures à établir',aae:'Avoirs à émettre',aco:'Avances et acomptes',pca:"Produits constatés d'avance",tre:'Trésorerie',int:'Comptes intermédiaires',frn:'Fournisseurs (compensation)',roots:'Racines de schéma'};
+const CATS=[
+ ['CA',"Chiffre d'affaires HT (#70)"],['TVA','TVA collectée (#4457)'],
+ ['CLI','Variation des créances clients (#410-412)'],['EFF',"Variation des effets à l'encaissement (#413)"],
+ ['FAE','Factures à établir (#418)'],['AAE','Avoirs à émettre (#4198)'],['PCA',"Produits constatés d'avance (#487)"],['TVR','TVA sur écritures de clôture (#44587)'],
+ ['AC1','Avances et acomptes (1) en contrepartie du CA (#4191)'],['AC2','Avances et acomptes (2) en contrepartie des créances (#4191)'],
+ ['INT','Comptes intermédiaires'],['FRN','Compensations fournisseurs'],['DED','Déductions sur encaissements (frais, escomptes, compensations)'],
+ ['AU1','Autres (1) : contreparties atypiques du CA'],['AU2','Autres (2) : contreparties atypiques des créances'],['AU3','Autres (3) : contreparties atypiques des effets'],
+ ['ENC','Encaissements'],['ENCC','Encaissements compensés de créances clients'],['ENCA','Encaissements compensés : autres']];
+const CL=Object.fromEntries(CATS);
+const SHORT={CA:'CA',TVA:'TVA',CLI:'Créances',EFF:'Effets',FAE:'FAE',AAE:'AAE',PCA:'PCA',TVR:'TVA régul.',AC1:'Acomptes 1',AC2:'Acomptes 2',INT:'Intermédiaires',FRN:'Fournisseurs',DED:'Déductions',AU1:'Autres 1',AU2:'Autres 2',AU3:'Autres 3',ENC:'Encaissements',ENCC:'Enc. comp. créances',ENCA:'Enc. comp. autres'};
+const CASH=new Set(['ENC','ENCC','ENCA']);
+const AUT=new Set(['AU1','AU2','AU3']);
+const POPL={CA:"Chiffre d'affaires",CRE:'Créances clients',EFF:'Effets'};
+const GROUPS=[
+ {l:'CA TTC',c:['CA','TVA'],ttc:1},
+ {l:'Variation des créances et effets',c:['CLI','EFF']},
+ {l:'Régularisations de clôture',c:['FAE','AAE','PCA','TVR']},
+ {l:'Avances et acomptes',c:['AC1','AC2']},
+ {l:'Intermédiaires et compensations',c:['INT','FRN','DED']},
+ {l:'Autres (schémas non identifiés)',c:['AU1','AU2','AU3'],aut:1}];
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2});
+const nf0=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:0});
+const eur=c=>nf.format(((c||0)+0)/100);
+const eur0=c=>nf0.format(Math.round((c||0)/100)+0)+' €';
+const fdate=d=>d&&d.length===8?d.slice(6)+'/'+d.slice(4,6)+'/'+d.slice(0,4):(d||'');
+let P=loadP();
+function loadP(){try{const s=JSON.parse(localStorage.getItem('r2c.params')||'null');if(s&&s.roots)return {...DEF,key:'je',an:'',...s}}catch(e){}return {...DEF,key:'je',an:''}}
+function saveP(){try{localStorage.setItem('r2c.params',JSON.stringify(P))}catch(e){}}
+function drawParams(){
+ $('#pgrid').innerHTML=Object.keys(DEF).map(k=>`<label>${esc(PLAB[k])}<input type="text" id="p_${k}" value="${esc(P[k])}"></label>`).join('');
+ $('#pkey').value=P.key;$('#pan').value=P.an;
+}
+drawParams();
+$('#pgrid').addEventListener('change',e=>{const k=e.target.id.slice(2);P[k]=e.target.value;saveP();rerun()});
+$('#pkey').addEventListener('change',e=>{P.key=e.target.value;saveP();rerun()});
+$('#pan').addEventListener('change',e=>{P.an=e.target.value;saveP();rerun()});
+$('#preset').addEventListener('click',()=>{P={...DEF,key:'je',an:''};saveP();drawParams();rerun()});
+
+/* ---------- Lecture FEC ---------- */
+const tick=()=>new Promise(r=>setTimeout(r,0));
+function setProg(f,msg){const p=$('#prog');p.style.display=f==null?'none':'block';if(f!=null)p.firstElementChild.style.width=Math.round(f*100)+'%';if(msg!=null)$('#status').textContent=msg}
+function decode(buf){
+ let t;try{t=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(e){t=new TextDecoder('windows-1252').decode(buf)}
+ return t.charCodeAt(0)===0xFEFF?t.slice(1):t;
+}
+const norm=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/gi,'').toLowerCase();
+function cents(s){if(!s)return 0;s=s.trim().replace(/[\s ']/g,'');if(!s)return 0;let neg=false;if(s.endsWith('-')){neg=true;s=s.slice(0,-1)}
+ if(s.includes(',')){if(s.includes('.'))s=s.replace(/\./g,'');s=s.replace(',','.')}const v=parseFloat(s);if(!isFinite(v))return 0;const c=Math.round(v*100);return neg?-c:c}
+async function parseFEC(text,label){
+ let nl=text.indexOf('\n');const head=text.slice(0,nl<0?text.length:nl).replace(/\r$/,'');
+ const cnt=ch=>head.split(ch).length-1;const sep=[['\t',cnt('\t')],['|',cnt('|')],[';',cnt(';')]].sort((a,b)=>b[1]-a[1])[0][0];
+ const H=head.split(sep).map(norm);const ix=n=>H.indexOf(n);
+ const I={jc:ix('journalcode'),jl:ix('journallib'),en:ix('ecriturenum'),dt:ix('ecrituredate'),ac:ix('comptenum'),al:ix('comptelib'),ax:ix('compauxnum'),pr:ix('pieceref'),lb:ix('ecriturelib'),d:ix('debit'),c:ix('credit'),m:ix('montant'),s:ix('sens')};
+ if(I.en<0||I.ac<0||I.jc<0)throw new Error(label+' : en-tête FEC non reconnu (JournalCode, EcritureNum, CompteNum attendus).');
+ if(I.d<0&&I.m<0)throw new Error(label+' : colonnes Debit/Credit ou Montant/Sens introuvables.');
+ const F={jc:[],jl:[],en:[],dt:[],ac:[],al:[],ax:[],pr:[],lb:[],a:[]};
+ let pos=nl<0?text.length:nl+1,n=0;const L=text.length;let td=0,tc=0;
+ while(pos<L){let e=text.indexOf('\n',pos);if(e<0)e=L;let line=text.slice(pos,e);pos=e+1;if(line.endsWith('\r'))line=line.slice(0,-1);if(!line.trim())continue;
+  const f=line.split(sep);let a;
+  if(I.d>=0){const d=cents(f[I.d]),c=cents(f[I.c]);a=d-c;td+=d;tc+=c}
+  else{const m=cents(f[I.m]);const s=(f[I.s]||'').trim().toUpperCase();a=(s==='C'||s==='-1'||s==='CREDIT')?-m:m;if(a>0)td+=a;else tc-=a}
+  F.jc.push((f[I.jc]||'').trim());F.jl.push(I.jl>=0?(f[I.jl]||'').trim():'');F.en.push((f[I.en]||'').trim());F.dt.push(I.dt>=0?(f[I.dt]||'').trim().replace(/[-/]/g,'').slice(0,8):'');
+  F.ac.push((f[I.ac]||'').trim());F.al.push(I.al>=0?(f[I.al]||'').trim():'');F.ax.push(I.ax>=0?(f[I.ax]||'').trim():'');F.pr.push(I.pr>=0?(f[I.pr]||'').trim():'');F.lb.push(I.lb>=0?(f[I.lb]||'').trim():'');F.a.push(a);
+  if(++n%100000===0){setProg(pos/L*.6,label+' : '+nf0.format(n)+' lignes lues');await tick()}
+ }
+ F.n=n;F.td=td;F.tc=tc;return F;
+}
+
+/* ---------- Analyse ---------- */
+function mkClasser(){
+ const pre=[];for(const k of ['ca','tva','tvr','cli','eff','fae','aae','aco','pca','tre','int','frn'])for(const p of String(P[k]).split(/[,;\s]+/).filter(Boolean))pre.push([p,k]);
+ pre.sort((a,b)=>b[0].length-a[0].length);
+ const roots=String(P.roots).split(/[,;\s]+/).filter(Boolean).sort((a,b)=>b.length-a.length);
+ const cc=new Map(),rc=new Map();
+ return {cls(a){let r=cc.get(a);if(r===undefined){r='oth';for(const [p,k] of pre)if(a.startsWith(p)){r=k;break}cc.set(a,r)}return r},
+  root(a){let r=rc.get(a);if(r===undefined){r=roots.find(p=>a.startsWith(p))||a.slice(0,3);rc.set(a,r)}return r}};
+}
+function anSet(F){
+ const want=String(P.an).split(/[,;\s]+/).filter(Boolean).map(s=>s.toUpperCase());const S=new Set();const jl={};
+ for(let i=0;i<F.n;i++)if(!(F.jc[i] in jl))jl[F.jc[i]]=F.jl[i];
+ for(const [c,l] of Object.entries(jl)){const u=c.toUpperCase();if(want.length?want.includes(u):(/^(AN|RAN|ANO|ANOU|ANX|AN0|RN|ANN)$/.test(u)||/nouveau/i.test(l)))S.add(c)}
+ return S;
+}
+async function analyze(F,label){
+ const K=mkClasser(),AN=anSet(F);
+ const ekey=P.key==='e'?i=>F.en[i]:P.key==='jed'?i=>F.jc[i]+'\u0001'+F.en[i]+'\u0001'+F.dt[i]:i=>F.jc[i]+'\u0001'+F.en[i];
+ const emap=new Map(),E=[];const bg=new Map();let dmin='99999999',dmax='0';
+ for(let i=0;i<F.n;i++){
+  const ac=F.ac[i];let b=bg.get(ac);if(!b){b={lib:F.al[i],an:0,mvt:0};bg.set(ac,b)}
+  if(AN.has(F.jc[i])){b.an+=F.a[i];continue}
+  b.mvt+=F.a[i];const d=F.dt[i];if(d){if(d<dmin)dmin=d;if(d>dmax)dmax=d}
+  const k=ekey(i);let e=emap.get(k);if(e===undefined){e=E.length;emap.set(k,e);E.push({l:[]})}E[e].l.push(i);
+ }
+ setProg(.7,label+' : '+nf0.format(E.length)+' écritures, construction des schémas');await tick();
+ const lc=new Array(F.n).fill(null);const cat={};for(const [c] of CATS)cat[c]=0;
+ const sch=new Map();const unb=[];let inScope=0;
+ const TYP={CA:new Set(['ca','tva','tvr','cli','eff','fae','aae','aco','pca','tre']),CRE:new Set(['cli','eff','tre','aco','int']),EFF:new Set(['eff','tre'])};
+ for(let x=0;x<E.length;x++){
+  const e=E[x];const cls=new Set(),roots=new Set();
+  for(const i of e.l){cls.add(K.cls(F.ac[i]));roots.add(K.root(F.ac[i]))}
+  const pop=cls.has('ca')?'CA':cls.has('cli')?'CRE':cls.has('eff')?'EFF':null;
+  if(!pop)continue;inScope++;
+  const s='|'+[...roots].sort().join('|')+'|';e.s=s;e.p=pop;
+  let atyp=false;for(const c of cls)if(!TYP[pop].has(c)){atyp=true;break}
+  const comp=atyp&&cls.has('tre');e.c=comp;
+  let bal=0;let S=sch.get(s);if(!S){S={s,pop,n:0,comp:false,aut:false,cat:{},ent:[]};sch.set(s,S)}
+  S.n++;S.ent.push(x);if(comp)S.comp=true;
+  for(const i of e.l){
+   const c=K.cls(F.ac[i]);let g;
+   if(pop==='CA')g={ca:'CA',tva:'TVA',tvr:'TVR',cli:'CLI',eff:'EFF',fae:'FAE',aae:'AAE',aco:'AC1',pca:'PCA',tre:comp?'ENCA':'ENC'}[c]||'AU1';
+   else if(pop==='CRE')g={cli:'CLI',eff:'EFF',tre:comp?'ENCC':'ENC',aco:'AC2',int:'INT'}[c]||(comp?'DED':(c==='frn'?'FRN':'AU2'));
+   else g={eff:'EFF',tre:comp?'ENCA':'ENC'}[c]||'AU3';
+   lc[i]=g;cat[g]+=F.a[i];S.cat[g]=(S.cat[g]||0)+F.a[i];bal+=F.a[i];if(AUT.has(g))S.aut=true;
+  }
+  e.b=bal;if(bal!==0)unb.push(x);
+ }
+ let caBG=0,an70=0;for(const [a,b] of bg){if(K.cls(a)==='ca'){caBG+=b.mvt;an70+=b.an}}
+ return {F,E,lc,cat,sch:[...sch.values()].sort((a,b)=>Math.abs(tot(b))-Math.abs(tot(a))),unb,bg,K,AN:[...AN],dmin,dmax,inScope,caBG,an70,label};
+}
+function tot(S){return Object.values(S.cat).reduce((s,v)=>s+Math.abs(v),0)}
+/* impact en sens trésorerie */
+const imp=(R,c)=>CASH.has(c)?R.cat[c]:-R.cat[c];
+function summary(R){
+ const s={};for(const [c] of CATS)s[c]=imp(R,c);
+ s.TTC=s.CA+s.TVA;s.ATT=CATS.filter(([c])=>!CASH.has(c)).reduce((a,[c])=>a+s[c],0);
+ s.ENCT=s.ENC+s.ENCC+s.ENCA;s.ECART=s.ENCT-s.ATT;
+ s.UNB=R.unb.reduce((a,x)=>a+R.E[x].b,0);s.AUT=s.AU1+s.AU2+s.AU3;
+ return s;
+}
+
+/* ---------- État et rendu ---------- */
+let RN=null,RN1=null,files={N:null,N1:null},texts={N:null,N1:null},yrSel='N';
+const Y=()=>yrSel==='N1'&&RN1?RN1:RN;
+async function run(){
+ if(!texts.N){$('#status').textContent='Ajoutez au moins le FEC N.';return}
+ $('#run').disabled=true;
+ try{
+  setProg(0,'Lecture du FEC N');
+  const FN=await parseFEC(texts.N,'FEC N');RN=await analyze(FN,'N');
+  RN1=null;if(texts.N1){setProg(.8,'Lecture du FEC N-1');const F1=await parseFEC(texts.N1,'FEC N-1');RN1=await analyze(F1,'N-1')}
+  setProg(null,'');render();$('#xls').disabled=false;
+ }catch(err){setProg(null,'');$('#status').textContent=err.message||String(err)}
+ $('#run').disabled=false;
+}
+let rto;function rerun(){if(texts.N){clearTimeout(rto);rto=setTimeout(run,250)}}
+function yrBar(id){
+ const el=$(id);if(!RN1){el.innerHTML='';return}
+ el.innerHTML=`<span class="small mute">Exercice</span>`+['N','N1'].map(y=>`<button data-y="${y}" class="${yrSel===y?'pri':''}">${y==='N'?'N':'N-1'}</button>`).join('');
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-y]');if(b){yrSel=b.dataset.y;render()}});
+function period(R){return R.dmin<R.dmax?fdate(R.dmin)+' – '+fdate(R.dmax):''}
+function render(){
+ if(!RN)return;
+ const s=summary(RN),s1=RN1?summary(RN1):null;
+ /* hero */
+ $('#hbig').textContent=eur0(s.ECART);
+ $('#hk').textContent='Écart encaissements / CA TTC, exercice N';
+ $('#hsub').innerHTML=s.ECART===0?'Cadrage équilibré : chaque flux du CA trouve sa contrepartie.':(s.ECART===s.UNB?'Écart entièrement expliqué par '+RN.unb.length+' écriture(s) déséquilibrée(s).':'<span class="warn">Écart non expliqué par les écritures déséquilibrées : '+esc(eur0(s.ECART-s.UNB))+'</span>');
+ const rate=s.TTC?Math.round(s.ENCT/s.TTC*1000)/10:0;
+ $('#hkpi').innerHTML=[['CA TTC',eur0(s.TTC),s1?'N-1 : '+eur0(s1.TTC):''],['Encaissements',eur0(s.ENCT),s1?'N-1 : '+eur0(s1.ENCT):''],['Encaissé / CA TTC',nf.format(rate)+' %',s1&&s1.TTC?'N-1 : '+nf.format(Math.round(s1.ENCT/s1.TTC*1000)/10)+' %':''],['Autres à justifier',eur0(s.AUT),RN.sch.filter(x=>x.aut).length+' schéma(s)']]
+  .map(([l,v,n])=>`<div><span>${esc(l)}</span><b>${esc(v)}</b><span>${esc(n)}</span></div>`).join('');
+ /* waterfall */
+ const steps=[{l:'CA TTC',v:s.TTC,t:1}];for(const g of GROUPS.slice(1)){steps.push({l:g.l,v:g.c.reduce((a,c)=>a+s[c],0)})}
+ steps.push({l:'Encaissements attendus',v:s.ATT,t:1},{l:'Encaissements comptabilisés',v:s.ENCT,t:1});
+ let run_=0,lo=0,hi=0;const bars=steps.map((st,i)=>{let a,b;if(st.t){a=0;b=st.v;if(i===0)run_=st.v}else{a=run_;b=run_+st.v;run_=b}lo=Math.min(lo,a,b);hi=Math.max(hi,a,b);return {...st,a,b}});
+ const span=hi-lo||1,pc=v=>(v-lo)/span*100;
+ $('#wft').textContent='Du chiffre d\'affaires TTC aux encaissements'+(period(RN)?' · '+period(RN):'');
+ $('#wf').innerHTML=bars.map(b=>`<div class="wfr${b.t?' tot':''}"><span>${esc(b.l)}</span><span class="tr"><i class="${b.t?'i-tot':b.v>=0?'i-pos':'i-neg'}" style="left:${pc(Math.min(b.a,b.b))}%;width:${Math.max(.4,Math.abs(pc(b.b)-pc(b.a)))}%"></i></span><span class="v">${b.t?'':b.v>=0?'+':''}${esc(eur0(b.v))}</span></div>`).join('')
+  +`<p class="note">Vert : augmente les encaissements attendus. Noir : les diminue.</p>`;
+ renderRec(s,s1);renderSch();renderAut();renderCad();renderDes();
+}
+function renderRec(s,s1){
+ const h1=!!s1;const cols=h1?'<th class="n">N</th><th class="n">N-1</th><th class="n">Variation</th>':'<th class="n">N</th>';
+ const cell=(v,v1)=>`<td class="n">${eur(v)}</td>`+(h1?`<td class="n">${eur(v1)}</td><td class="n">${eur(v-v1)}</td>`:'');
+ let h=`<thead><tr><th>Rubrique</th>${cols}</tr></thead><tbody>`;
+ for(const g of GROUPS){
+  for(const c of g.c)h+=`<tr class="cat" tabindex="0" data-c="${c}"><td>${esc(CL[c])}${AUT.has(c)&&s[c]?' <span class="chip m">à justifier</span>':''}</td>${cell(s[c],s1?.[c])}</tr>`;
+  const gs=x=>g.c.reduce((a,c)=>a+x[c],0);
+  h+=`<tr class="sub"><td>${esc(g.l)}</td>${cell(gs(s),s1?gs(s1):0)}</tr>`;
+ }
+ h+=`<tr class="grand"><td>Encaissements attendus</td>${cell(s.ATT,s1?.ATT)}</tr>`;
+ for(const c of ['ENC','ENCC','ENCA'])h+=`<tr class="cat" tabindex="0" data-c="${c}"><td>${esc(CL[c])}</td>${cell(s[c],s1?.[c])}</tr>`;
+ h+=`<tr class="grand"><td>Encaissements comptabilisés</td>${cell(s.ENCT,s1?.ENCT)}</tr>`;
+ h+=`<tr class="ecart"><td>Écart (encaissements comptabilisés − attendus)</td>${cell(s.ECART,s1?.ECART)}</tr>`;
+ h+=`<tr><td>dont écritures déséquilibrées</td>${cell(s.UNB,s1?.UNB)}</tr><tr><td>Écart résiduel</td>${cell(s.ECART-s.UNB,s1?s1.ECART-s1.UNB:0)}</tr></tbody>`;
+ $('#trec').innerHTML=h;
+}
+function toggleCat(tr){
+ const c=tr.dataset.c;const nx=tr.nextElementSibling;
+ if(tr.classList.contains('open')){nx.remove();tr.classList.remove('open');return}
+ tr.classList.add('open');const td=document.createElement('tr');td.className='det';
+ td.innerHTML=`<td colspan="${tr.cells.length}">${catSchemas(RN,c,'N')}${RN1?'<h3>N-1</h3>'+catSchemas(RN1,c,'N1'):''}</td>`;tr.after(td);
+}
+function catSchemas(R,c,y){
+ const rows=R.sch.filter(S=>S.cat[c]).sort((a,b)=>Math.abs(b.cat[c])-Math.abs(a.cat[c]));
+ if(!rows.length)return '<p class="small mute">Aucun schéma.</p>';
+ const sg=CASH.has(c)?1:-1;
+ return `<table><thead><tr><th>Schéma</th><th>Population</th><th class="n">Écritures</th><th class="n">Montant</th></tr></thead><tbody>`+rows.slice(0,200).map(S=>`<tr><td><a class="lk sch" data-s="${esc(S.s)}" data-yy="${y}" data-f="${c}">${esc(S.s)}</a></td><td>${POPL[S.pop]}</td><td class="n">${S.n}</td><td class="n">${eur(sg*S.cat[c])}</td></tr>`).join('')+'</tbody></table>'+(rows.length>200?`<p class="note">${rows.length-200} schémas de plus dans l'onglet Schémas.</p>`:'');
+}
+$('#trec').addEventListener('click',e=>{const tr=e.target.closest('tr.cat');if(tr&&!e.target.closest('a'))toggleCat(tr)});
+$('#trec').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('tr.cat')){e.preventDefault();toggleCat(e.target)}});
+function chips(S){return Object.entries(S.cat).filter(([,v])=>v).map(([c,v])=>`<span class="chip${AUT.has(c)?' m':''}">${esc(SHORT[c])} ${esc(eur0(CASH.has(c)?v:-v))}</span>`).join('')}
+function status(S){return S.aut?'<span class="chip m">Autres</span>':S.comp?'<span class="chip">Compensé</span>':'<span class="chip">Identifié</span>'}
+function renderSch(){
+ yrBar('#yrS');const R=Y();const q=$('#qS').value.trim().replace(/^\|?/,'');const pop=$('#popS').value,st=$('#stS').value;
+ const rows=R.sch.filter(S=>(!q||S.s.includes(q))&&(!pop||S.pop===pop)&&(!st||(st==='aut'?S.aut:st==='comp'?S.comp:!S.aut&&!S.comp)));
+ $('#tsch').innerHTML=`<thead><tr><th>Schéma</th><th>Population</th><th>Statut</th><th class="n">Écritures</th><th>Ventilation (sens trésorerie)</th></tr></thead><tbody>`+
+  rows.slice(0,400).map(S=>`<tr><td><a class="lk sch" data-s="${esc(S.s)}" data-yy="${R===RN?'N':'N1'}">${esc(S.s)}</a></td><td>${POPL[S.pop]}</td><td>${status(S)}</td><td class="n">${S.n}</td><td>${chips(S)}</td></tr>`).join('')+'</tbody>';
+ $('#nsch').textContent=`${rows.length} schéma(s) affiché(s) sur ${R.sch.length}${rows.length>400?' (400 premiers)':''} · ${nf0.format(R.inScope)} écritures dans le périmètre sur ${nf0.format(R.E.length)} hors à-nouveaux.`;
+}
+['#qS','#popS','#stS'].forEach(id=>$(id).addEventListener('input',()=>RN&&renderSch()));
+function renderAut(){
+ yrBar('#yrA');const R=Y();const y=R===RN?'N':'N1';
+ $('#autres').innerHTML=['AU1','AU2','AU3','DED'].map(c=>`<h3>${esc(CL[c])} · ${esc(eur(-R.cat[c]))}</h3>`+catSchemas(R,c,y)).join('');
+}
+function renderCad(){
+ yrBar('#yrC');const R=Y();const s=summary(R);
+ $('#tcp').innerHTML=`<tbody>
+ <tr><td>Période des écritures</td><td class="n">${esc(period(R))}</td></tr>
+ <tr><td>Lignes lues</td><td class="n">${nf0.format(R.F.n)}</td></tr>
+ <tr><td>Journaux d'à-nouveaux exclus</td><td class="n">${esc(R.AN.join(', ')||'aucun')}</td></tr>
+ <tr><td>Total débit − total crédit du FEC</td><td class="n">${eur(R.F.td-R.F.tc)}</td></tr>
+ <tr><td>Chiffre d'affaires analysé</td><td class="n">${eur(s.CA)}</td></tr>
+ <tr><td>Chiffre d'affaires en balance (mouvements #70 hors AN)</td><td class="n">${eur(-R.caBG)}</td></tr>
+ <tr class="sub"><td>Écart</td><td class="n">${eur(s.CA+R.caBG)}</td></tr>
+ ${R.an70?`<tr><td>Comptes 70 dans les à-nouveaux (anomalie)</td><td class="n">${eur(R.an70)}</td></tr>`:''}</tbody>`;
+ const mv=k=>{let t=0;for(const [a,b] of R.bg)if(R.K.cls(a)===k)t+=b.mvt;return t};
+ const L=[['FAE','fae'],['AAE','aae'],['PCA','pca'],['TVR','tvr']];
+ const aco=mv('aco');
+ $('#tcc').innerHTML=`<thead><tr><th>Catégorie</th><th class="n">Analyse</th><th class="n">Balance</th><th class="n">Écart</th></tr></thead><tbody>`+
+  L.map(([c,k])=>{const a=R.cat[c],b=mv(k);return `<tr><td>${esc(CL[c])}</td><td class="n">${eur(a)}</td><td class="n">${eur(b)}</td><td class="n">${eur(a-b)}</td></tr>`}).join('')+
+  `<tr><td>Avances et acomptes (1) + (2)</td><td class="n">${eur(R.cat.AC1+R.cat.AC2)}</td><td class="n">${eur(aco)}</td><td class="n">${eur(R.cat.AC1+R.cat.AC2-aco)}</td></tr>`+
+  `<tr><td>${esc(CL.CLI)}</td><td class="n">${eur(R.cat.CLI)}</td><td class="n">${eur(mv('cli'))}</td><td class="n">${eur(R.cat.CLI-mv('cli'))}</td></tr>`+
+  `<tr><td>${esc(CL.EFF)}</td><td class="n">${eur(R.cat.EFF)}</td><td class="n">${eur(mv('eff'))}</td><td class="n">${eur(R.cat.EFF-mv('eff'))}</td></tr></tbody>`;
+ $('#tcc').insertAdjacentHTML('beforebegin','');
+ /* continuité */
+ if(!RN1){$('#tcont').innerHTML='<tbody><tr><td class="mute">Importez le FEC N-1 pour rapprocher ses soldes de clôture des à-nouveaux N.</td></tr></tbody>';return}
+ const keep=new Set(['cli','eff','fae','aae','aco','pca','tva','tvr','int']);const accts=new Set();
+ for(const R_ of [RN,RN1])for(const a of R_.bg.keys())if(keep.has(RN.K.cls(a)))accts.add(a);
+ const rows=[...accts].sort().map(a=>{const b1=RN1.bg.get(a),b=RN.bg.get(a);const c1=b1?b1.an+b1.mvt:0,an=b?b.an:0;return [a,(b||b1).lib,c1,an,an-c1]}).filter(r=>r[2]||r[3]);
+ const t=rows.reduce((x,r)=>[x[0]+r[2],x[1]+r[3]],[0,0]);
+ $('#tcont').innerHTML=`<thead><tr><th>Compte</th><th>Libellé</th><th class="n">Clôture N-1</th><th class="n">À-nouveaux N</th><th class="n">Écart</th></tr></thead><tbody>`+
+  rows.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td class="n">${eur(r[2])}</td><td class="n">${eur(r[3])}</td><td class="n${r[4]?' warn':''}">${eur(r[4])}</td></tr>`).join('')+
+  `<tr class="sub"><td colspan="2">Total</td><td class="n">${eur(t[0])}</td><td class="n">${eur(t[1])}</td><td class="n">${eur(t[1]-t[0])}</td></tr></tbody>`+
+  (RN.AN.length?'':'<tbody><tr><td colspan="5" class="mute">Aucun journal d\'à-nouveaux détecté dans le FEC N : renseignez-le dans le paramétrage.</td></tr></tbody>');
+}
+function renderDes(){
+ yrBar('#yrD');const R=Y();const y=R===RN?'N':'N1';const F=R.F;
+ if(!R.unb.length){$('#tdes').innerHTML='<tbody><tr><td class="ok">Aucune écriture déséquilibrée dans le périmètre.</td></tr></tbody>';return}
+ $('#tdes').innerHTML=`<thead><tr><th>Journal</th><th>N° écriture</th><th>Date</th><th>Schéma</th><th class="n">Solde (D − C)</th></tr></thead><tbody>`+
+  R.unb.map(x=>{const e=R.E[x],i=e.l[0];return `<tr><td>${esc(F.jc[i])}</td><td><a class="lk" data-e="${x}" data-yy="${y}">${esc(F.en[i])}</a></td><td>${esc(fdate(F.dt[i]))}</td><td class="sch">${esc(e.s)}</td><td class="n">${eur(e.b)}</td></tr>`}).join('')+
+  `<tr class="sub"><td colspan="4">Total</td><td class="n">${eur(R.unb.reduce((a,x)=>a+R.E[x].b,0))}</td></tr></tbody>`;
+}
+
+/* ---------- Détail (fenêtre) ---------- */
+function openOv(title,html){$('#ovt').innerHTML=title;$('#ovb').innerHTML=html;$('#ov').classList.add('on');$('#ovc').focus()}
+$('#ovc').addEventListener('click',()=>$('#ov').classList.remove('on'));
+$('#ov').addEventListener('click',e=>{if(e.target.id==='ov')$('#ov').classList.remove('on')});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('#ov').classList.remove('on')});
+function linesTable(R,idx,showE){
+ const F=R.F;
+ return `<div class="scroll"><table><thead><tr>${showE?'<th>Écriture</th>':''}<th>Date</th><th>Compte</th><th>Libellé compte</th><th>Pièce</th><th>Libellé</th><th class="n">Débit</th><th class="n">Crédit</th><th>Catégorie</th></tr></thead><tbody>`+
+ idx.map(i=>`<tr>${showE?`<td>${esc(F.jc[i]+' '+F.en[i])}</td>`:''}<td>${esc(fdate(F.dt[i]))}</td><td>${esc(F.ac[i])}${F.ax[i]?' <span class="mute small">'+esc(F.ax[i])+'</span>':''}</td><td>${esc(F.al[i])}</td><td>${esc(F.pr[i])}</td><td>${esc(F.lb[i])}</td><td class="n">${F.a[i]>0?eur(F.a[i]):''}</td><td class="n">${F.a[i]<0?eur(-F.a[i]):''}</td><td>${R.lc[i]?'<span class="chip'+(AUT.has(R.lc[i])?' m':'')+'">'+esc(SHORT[R.lc[i]])+'</span>':''}</td></tr>`).join('')+'</tbody></table></div>';
+}
+document.addEventListener('click',e=>{
+ const a=e.target.closest('a[data-s],a[data-e]');if(!a)return;e.preventDefault();
+ const R=a.dataset.yy==='N1'?RN1:RN;const F=R.F;
+ if(a.dataset.e!=null){const x=+a.dataset.e,en=R.E[x],i=en.l[0];
+  openOv(`<h3 style="margin:0">Écriture ${esc(F.jc[i])} ${esc(F.en[i])}</h3><p class="small mute">${esc(fdate(F.dt[i]))} · <span class="sch">${esc(en.s)}</span> · ${POPL[en.p]}${en.b?' · déséquilibre '+esc(eur(en.b)):''}</p>`,linesTable(R,en.l,false));return}
+ const S=R.sch.find(z=>z.s===a.dataset.s);if(!S)return;
+ const ent=S.ent.slice(0,300);
+ const body=`<p class="small">${status(S)} ${chips(S)}</p><div class="scroll"><table class="stack"><thead><tr><th>Journal</th><th>N° écriture</th><th>Date</th><th>Pièce</th><th>Libellé</th><th class="n">Montant clé</th></tr></thead><tbody>`+
+  ent.map(x=>{const en=R.E[x],i=en.l[0];const key=S.pop==='CA'?'CA':S.pop==='CRE'?'CLI':'EFF';let m=0;for(const j of en.l)if(R.lc[j]===key)m+=F.a[j];
+   return `<tr><td>${esc(F.jc[i])}</td><td><a class="lk" data-e="${x}" data-yy="${a.dataset.yy}">${esc(F.en[i])}</a></td><td>${esc(fdate(F.dt[i]))}</td><td>${esc(F.pr[i])}</td><td>${esc(F.lb[i])}</td><td class="n">${eur(m)}</td></tr>`}).join('')+'</tbody></table></div>'+
+  (S.ent.length>300?`<p class="note">300 premières écritures sur ${S.ent.length} ; l'export Excel contient tout le détail.</p>`:'')+
+  `<p class="note">Montant clé : ${S.pop==='CA'?'lignes de chiffre d\'affaires':S.pop==='CRE'?'lignes de créances clients':'lignes d\'effets'} (débit − crédit).</p>`;
+ openOv(`<h3 style="margin:0"><span class="sch">${esc(S.s)}</span></h3><p class="small mute">${POPL[S.pop]} · ${S.n} écriture(s) · exercice ${a.dataset.yy==='N1'?'N-1':'N'}</p>`,body);
+});
+
+/* ---------- Onglets ---------- */
+function showTab(){const t=(location.hash||'#rapprochement').slice(1);const ok=[...document.querySelectorAll('section[data-tab]')].some(s=>s.dataset.tab===t)?t:'rapprochement';
+ document.querySelectorAll('section[data-tab]').forEach(s=>s.classList.toggle('on',s.dataset.tab===ok));document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.dataset.t===ok))}
+window.addEventListener('hashchange',showTab);showTab();
+
+/* ---------- Import ---------- */
+async function readFile(f,slot){
+ $(slot==='N'?'#fN':'#fN1').textContent=f.name+' · '+nf.format(f.size/1048576)+' Mo';
+ setProg(0,'Chargement de '+f.name);
+ const buf=await f.arrayBuffer();texts[slot]=decode(new Uint8Array(buf));files[slot]=f.name;setProg(null,'');
+ $(slot==='N'?'#dN':'#dN1').classList.add('on');$('#run').disabled=!texts.N;
+ if(texts.N)$('#status').textContent='Fichier(s) prêt(s) : lancez l\'analyse.';
+}
+for(const [id,slot,box] of [['#inN','N','#dN'],['#inN1','N1','#dN1']]){
+ $(id).addEventListener('change',e=>{const f=e.target.files[0];if(f)readFile(f,slot)});
+ const b=$(box);b.addEventListener('dragover',e=>{e.preventDefault();b.classList.add('on')});
+ b.addEventListener('drop',e=>{e.preventDefault();const f=e.dataTransfer.files[0];if(f)readFile(f,slot)});
+}
+$('#run').addEventListener('click',run);
+
+/* ---------- Exemple ---------- */
+function demoFEC(){
+ let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646};
+ const H='JournalCode\tJournalLib\tEcritureNum\tEcritureDate\tCompteNum\tCompteLib\tCompAuxNum\tCompAuxLib\tPieceRef\tPieceDate\tEcritureLib\tDebit\tCredit\tEcritureLet\tDateLet\tValidDate\tMontantdevise\tIdevise';
+ const LIB={'4110000':'Clients','4160000':'Clients douteux','4130000':'Effets à recevoir','4180000':'Clients - factures à établir','4198000':'Clients - RRR à accorder','4191000':'Clients - avances reçues','4457100':'TVA collectée 20 %','4458700':'TVA sur factures à établir','4870000':"Produits constatés d'avance",'5121000':'Banque','5300000':'Caisse','7061000':'Prestations de services','7071000':'Ventes de marchandises','6278000':'Frais bancaires','6650000':'Escomptes accordés','4010000':'Fournisseurs','4710000':'Compte d\'attente','6540000':'Pertes sur créances irrécouvrables','1010000':'Capital','1200000':'Résultat','6040000':'Achats de prestations','4550000':'Associés - comptes courants','6070000':'Achats de marchandises','4456600':'TVA déductible'};
+ const CLI=['C001','C002','C003','C004','C005','C006','C007','C008'];
+ const mk=(y)=>{
+  const out=[];const num={};let bal={};
+  const d=(m,j)=>`${y}${String(m).padStart(2,'0')}${String(Math.min(j,28)).padStart(2,'0')}`;
+  const add=(jc,jl,dt,lines,piece,lib)=>{num[jc]=(num[jc]||0)+1;for(const [ac,a,aux] of lines){const v=Math.round(a*100)/100;bal[ac]=(bal[ac]||0)+v;out.push([jc,jl,num[jc],dt,ac,LIB[ac]||ac,aux||'',aux?'Client '+aux:'',piece,dt,lib,v>0?v.toFixed(2).replace('.',','):'0,00',v<0?(-v).toFixed(2).replace('.',','):'0,00','','',dt,'',''].join('\t'))}};
+  return {out,add,d,bal};
+ };
+ const yearGen=(y,opening,openRecv)=>{
+  const g=mk(y);const {add,d}=g;const open=[];
+  if(opening){add('AN','A nouveaux',d(1,1),Object.entries(opening).filter(([,v])=>Math.abs(v)>.001).map(([a,v])=>[a,v]),'AN','Reprise des soldes')}
+  const recv=[...openRecv];let inv=0;
+  /* extourne PCA et AAE N-1 */
+  if(opening&&opening['4870000'])add('OD','Opérations diverses',d(1,2),[['4870000',-opening['4870000']],['7061000',opening['4870000']]],'EXT-PCA','Extourne PCA');
+  if(opening&&opening['4198000'])add('OD','Opérations diverses',d(1,2),[['4198000',-opening['4198000']],['4458700',-opening['4458700']],['7061000',opening['4198000']+opening['4458700']]],'EXT-AAE','Extourne avoirs à émettre');
+  for(let m=1;m<=12;m++){
+   for(let k=0;k<30;k++){
+    const c=CLI[Math.floor(rnd()*CLI.length)];const ht=Math.round((800+rnd()*24000)*100)/100;const tva=Math.round(ht*20)/100;const ttc=ht+tva;const ac=rnd()<.7?'7061000':'7071000';
+    inv++;const pc='FC'+y+String(inv).padStart(5,'0');
+    if(rnd()<.04){add('VE','Ventes',d(m,1+k),[['4110000',-ttc,c],[ac,ht],['4457100',tva]],'AV'+pc.slice(2),'Avoir '+c);continue}
+    add('VE','Ventes',d(m,1+k),[['4110000',ttc,c],[ac,-ht],['4457100',-tva]],pc,'Facture '+c);
+    recv.push({c,ttc,m,pc});
+   }
+   /* ventes comptant */
+   const vc=Math.round((300+rnd()*900)*100)/100;add('CA','Caisse',d(m,15),[['5300000',vc*1.2],['7071000',-vc],['4457100',-Math.round(vc*20)/100]],'TK'+m,'Ventes comptant');
+  }
+  /* règlements */
+  let lim=new Date(y,11,31);
+  for(const r of recv){
+   const delay=20+Math.floor(rnd()*70);const pd=new Date(y,r.m-1,15+delay);if(pd>lim){r.open=true;continue}
+   const dt=`${y}${String(pd.getMonth()+1).padStart(2,'0')}${String(Math.min(pd.getDate(),28)).padStart(2,'0')}`;
+   const u=rnd();
+   if(u<.82)add('BQ','Banque',dt,[['5121000',r.ttc],['4110000',-r.ttc,r.c]],'VIR'+r.pc,'Règlement '+r.c);
+   else if(u<.87){const f=Math.round(r.ttc*.012*100)/100;add('BQ','Banque',dt,[['5121000',r.ttc-f],['6278000',f],['4110000',-r.ttc,r.c]],'VIR'+r.pc,'Règlement net de frais '+r.c)}
+   else if(u<.90){const f=Math.round(r.ttc*.3*100)/100;add('BQ','Banque',dt,[['5121000',r.ttc-f],['4010000',f],['4110000',-r.ttc,r.c]],'CMP'+r.pc,'Compensation fournisseur '+r.c)}
+   else if(u<.95){add('OD','Opérations diverses',dt,[['4130000',r.ttc],['4110000',-r.ttc,r.c]],'LCR'+r.pc,'Traite acceptée '+r.c);add('BQ','Banque',dt,[['5121000',r.ttc],['4130000',-r.ttc]],'REM'+r.pc,'Remise LCR')}
+   else if(u<.975){add('OD','Opérations diverses',dt,[['4160000',r.ttc],['4110000',-r.ttc,r.c]],'DTX'+r.pc,'Transfert en douteux '+r.c)}
+   else add('BQ','Banque',dt,[['5121000',r.ttc],['4710000',-r.ttc]],'ATT'+r.pc,'Virement non identifié');
+  }
+  /* imputation des virements en attente */
+  add('OD','Opérations diverses',d(12,20),[['4710000',5400],['4110000',-5400,'C003']],'IMP-ATT','Imputation compte d\'attente');
+  /* acompte reçu puis imputé */
+  add('BQ','Banque',d(3,10),[['5121000',12000],['4191000',-12000]],'ACP1','Acompte client C005');
+  add('OD','Opérations diverses',d(5,10),[['4191000',12000],['4110000',-12000,'C005']],'IMP-ACP1','Imputation acompte C005');
+  /* atypiques CA */
+  add('OD','Opérations diverses',d(6,30),[['6040000',4200],['7061000',-4200]],'REFAC','Refacturation de frais en CA');
+  add('OD','Opérations diverses',d(9,30),[['4550000',7800],['7071000',-6500],['4457100',-1300]],'CCA','Vente à un associé en compte courant');
+  /* créance irrécouvrable avec TVA */
+  add('OD','Opérations diverses',d(11,15),[['6540000',2500],['4457100',500],['4110000',-3000,'C007']],'IRR','Créance irrécouvrable C007');
+  /* frais sur effets */
+  add('BQ','Banque',d(10,5),[['6278000',35],['4130000',-35]],'FRLCR','Frais sur effets');
+  /* clôture : FAE, AAE, PCA */
+  const pca=Math.round((60000+rnd()*40000)*100)/100;add('OD','Opérations diverses',d(12,31),[['7061000',pca],['4870000',-pca]],'PCA'+y,"Produits constatés d'avance");
+  const fae=Math.round((30000+rnd()*20000)*100)/100;add('OD','Opérations diverses',d(12,31),[['4180000',fae*1.2],['7061000',-fae],['4458700',-Math.round(fae*20)/100]],'FAE'+y,'Factures à établir');
+  const aae=Math.round((15000+rnd()*10000)*100)/100;add('OD','Opérations diverses',d(12,31),[['7061000',aae],['4458700',Math.round(aae*20)/100],['4198000',-aae*1.2]],'AAE'+y,'Avoirs à émettre');
+  /* une écriture déséquilibrée (N uniquement) */
+  if(y===2026)g.out.push(['VE','Ventes',9999,d(12,18),'4110000','Clients','C002','Client C002','FC-ERR',d(12,18),'Facture saisie avec erreur','12000,00','0,00','','',d(12,18),'',''].join('\t'),['VE','Ventes',9999,d(12,18),'7061000','Prestations de services','','','FC-ERR',d(12,18),'Facture saisie avec erreur','0,00','10000,00','','',d(12,18),'',''].join('\t'),['VE','Ventes',9999,d(12,18),'4457100','TVA collectée 20 %','','','FC-ERR',d(12,18),'Facture saisie avec erreur','0,00','1900,00','','',d(12,18),'',''].join('\t'));
+  return {text:H+'\n'+g.out.join('\n'),bal:g.bal,open:recv.filter(r=>r.open)};
+ };
+ const op25={'4110000':185000,'4870000':-48000,'5121000':310000,'1010000':-447000};
+ const y1=yearGen(2025,op25,[]);
+ const cl={};for(const [a,v] of Object.entries(y1.bal)){if(/^[1-5]/.test(a))cl[a]=Math.round(v*100)/100;else cl['1200000']=(cl['1200000']||0)+v}
+ cl['1200000']=Math.round(cl['1200000']*100)/100;
+ const y2=yearGen(2026,cl,y1.open);
+ return {N:y2.text,N1:y1.text};
+}
+$('#demo').addEventListener('click',()=>{const D=demoFEC();texts.N=D.N;texts.N1=D.N1;$('#fN').textContent='Exemple fictif 2026';$('#fN1').textContent='Exemple fictif 2025';$('#dN').classList.add('on');$('#dN1').classList.add('on');$('#run').disabled=false;files.N='exemple';run().then(()=>{$('#status').textContent='Exemple fictif chargé (données générées).'})});
+
+/* ---------- Export Excel (xlsx minimal) ---------- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(u){let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function zip(files){
+ const te=new TextEncoder();const parts=[],cen=[];let off=0;
+ for(const [name,str] of files){const nb=te.encode(name),data=te.encode(str),crc=crc32(data);
+  const h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint32(14,crc,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,nb.length,true);
+  parts.push(new Uint8Array(h.buffer),nb,data);
+  const c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint32(16,crc,true);c.setUint32(20,data.length,true);c.setUint32(24,data.length,true);c.setUint16(28,nb.length,true);c.setUint32(42,off,true);
+  cen.push(new Uint8Array(c.buffer),nb);off+=30+nb.length+data.length}
+ const cs=cen.reduce((a,b)=>a+b.length,0);const e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+ return new Blob([...parts,...cen,new Uint8Array(e.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+const xe=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'');
+function colL(i){let s='';i++;while(i){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s}
+function sheetXml(rows,widths){
+ const out=['<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>'];
+ if(widths)out.push('<cols>'+widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols>');
+ out.push('<sheetData>');
+ rows.forEach((r,ri)=>{let x=`<row r="${ri+1}">`;r.forEach((v,ci)=>{if(v==null||v==='')return;const ref=colL(ci)+(ri+1);
+  if(typeof v==='object'&&v.m!=null)x+=`<c r="${ref}" s="2"><v>${v.m/100}</v></c>`;
+  else if(typeof v==='number')x+=`<c r="${ref}"><v>${v}</v></c>`;
+  else x+=`<c r="${ref}" t="inlineStr"${ri===0?' s="1"':''}><is><t xml:space="preserve">${xe(v)}</t></is></c>`});out.push(x+'</row>')});
+ out.push('</sheetData></worksheet>');return out.join('');
+}
+function workbook(sheets){
+ const f=[];
+ f.push(['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')+'</Types>']);
+ f.push(['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>']);
+ f.push(['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+sheets.map((s,i)=>`<sheet name="${xe(s.name)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')+'</sheets></workbook>']);
+ f.push(['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')+`<Relationship Id="rId${sheets.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`]);
+ f.push(['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00;-#,##0.00;-"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="3"><xf/><xf fontId="1" applyFont="1"/><xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>']);
+ sheets.forEach((s,i)=>f.push([`xl/worksheets/sheet${i+1}.xml`,sheetXml(s.rows,s.w)]));
+ return zip(f);
+}
+function exportSheets(){
+ const s=summary(RN),s1=RN1?summary(RN1):null;const M=v=>({m:v});
+ const rec=[['Rubrique','N'].concat(s1?['N-1','Variation']:[])];
+ const row=(l,v,v1)=>rec.push([l,M(v)].concat(s1?[M(v1),M(v-v1)]:[]));
+ for(const g of GROUPS){for(const c of g.c)row(CL[c],s[c],s1?.[c]);row(g.l,g.c.reduce((a,c)=>a+s[c],0),s1?g.c.reduce((a,c)=>a+s1[c],0):0)}
+ row('Encaissements attendus',s.ATT,s1?.ATT);for(const c of ['ENC','ENCC','ENCA'])row(CL[c],s[c],s1?.[c]);
+ row('Encaissements comptabilisés',s.ENCT,s1?.ENCT);row('Écart (comptabilisés − attendus)',s.ECART,s1?.ECART);row('dont écritures déséquilibrées',s.UNB,s1?.UNB);row('Écart résiduel',s.ECART-s.UNB,s1?s1.ECART-s1.UNB:0);
+ const sheets=[{name:'Rapprochement',rows:rec,w:[62,18,18,18]}];
+ for(const [R,y] of [[RN,'N'],[RN1,'N-1']]){if(!R)continue;const F=R.F;
+  const catsUsed=CATS.map(c=>c[0]);
+  sheets.push({name:'Schémas '+y,w:[26,18,12,10].concat(catsUsed.map(()=>14)),rows:[['Schéma','Population','Statut','Écritures'].concat(catsUsed.map(c=>SHORT[c]))].concat(R.sch.map(S=>[S.s,POPL[S.pop],S.aut?'Autres':S.comp?'Compensé':'Identifié',S.n].concat(catsUsed.map(c=>S.cat[c]?M(CASH.has(c)?S.cat[c]:-S.cat[c]):''))))});
+  const L=[['Journal','N° écriture','Date','Compte','Libellé compte','Compte aux.','Pièce','Libellé','Débit','Crédit','Solde D-C','Schéma','Population','Catégorie']];
+  for(const e of R.E){if(!e.s)continue;for(const i of e.l)L.push([F.jc[i],F.en[i],fdate(F.dt[i]),F.ac[i],F.al[i],F.ax[i],F.pr[i],F.lb[i],F.a[i]>0?M(F.a[i]):'',F.a[i]<0?M(-F.a[i]):'',M(F.a[i]),e.s,POPL[e.p],CL[R.lc[i]]])}
+  sheets.push({name:'Lignes '+y,rows:L,w:[8,12,11,11,28,11,16,34,14,14,14,24,16,40]});
+  sheets.push({name:'Déséquilibrées '+y,w:[8,14,11,26,14],rows:[['Journal','N° écriture','Date','Schéma','Solde D-C']].concat(R.unb.map(x=>{const e=R.E[x],i=e.l[0];return [F.jc[i],F.en[i],fdate(F.dt[i]),e.s,M(e.b)]}))});
+ }
+ return sheets;
+}
+let DL=null;(async()=>{try{DL=window.claude?.use?await window.claude.use('downloads'):null}catch(e){DL=null}})();
+$('#xls').addEventListener('click',async()=>{
+ if(!RN)return;const blob=workbook(exportSheets());const name='revenue-to-cash'+(files.N?'-'+files.N.replace(/\.[^.]+$/,''):'')+'.xlsx';
+ if(DL){try{await DL.save({filename:name,data:blob});$('#status').textContent='Export enregistré.'}catch(e){$('#status').textContent=e?.code==='declined'?'Export annulé.':'Export indisponible ici ('+(e?.code||'erreur')+').'}return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+});
+
+/* ---------- Démarrage : exemple chargé ---------- */
+$('#demo').click();
+}
+</script>
+</body>
+</html>
