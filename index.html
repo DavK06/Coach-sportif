@@ -11,8 +11,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Coach">
-<script src="config.js"></script>
-<script src="supabase.js"></script>
+<meta name="coach-version" content="202612141617">
+<script src="config.js?v=202612141617"></script>
+<script src="supabase.js?v=202612141617"></script>
 <meta name="claude:search" content="Application de coaching pour la course, le trail, la natation, le vélo et le triathlon. Elle génère un plan d'entraînement jour par jour selon les objectifs de temps, le nombre de séances par semaine et les résultats passés, avec allures, zones, exercices et nutrition. On y saisit ou importe ses séances (fichiers FIT, GPX, TCX), le plan s'adapte, et on exporte les séances pour une montre Garmin ou un calendrier avec rappels.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -592,6 +593,7 @@ function vGloss(){V.innerHTML=`<section class="band"><div class="wrap"><h1>Compr
  <h2 style="margin-top:20px">Lire une séance</h2>
  <p>Chaque ligne = une durée ou une distance, une cible et la zone. « 3 × » répète le bloc. La cible est une <b>plage</b> : rester dedans compte plus que viser le haut. Pour le trail et les côtes, la cible est la FC ou le ressenti (RPE), parce que l’allure dépend de la pente.</p>
  <h2 style="margin-top:20px">Lexique</h2><dl class="gl">${GL.map(g=>`<dt id="g-${g[0]}">${esc(g[1])}</dt><dd>${esc(g[2])}</dd>`).join('')}</dl>
+ <p class="note">Version de l’application : ${esc((document.querySelector('meta[name=coach-version]')||{}).content||'Claude')}</p>
  <p class="note">Ce programme est une aide générée automatiquement à partir de règles d’entraînement courantes ; il ne remplace pas un avis médical. Un certificat médical est exigé pour ces épreuves.</p></div></section>`}
 
 /* ---------- feuille modale ---------- */
@@ -853,7 +855,7 @@ document.getElementById('authForm').addEventListener('submit',async e=>{e.preven
 document.getElementById('a_switch').addEventListener('click',()=>showAuth(AMODE==='login'?'signup':'login'));
 document.getElementById('a_forgot').addEventListener('click',()=>CFG?showAuth('forgot','Indique ton e-mail : tu recevras un lien pour choisir un nouveau mot de passe.'):showAuth('login','Sans serveur, le mot de passe ne peut pas être réinitialisé : tes données sont chiffrées avec lui. Crée un nouveau compte et restaure ta dernière sauvegarde (Profil › Importer une sauvegarde).',true));
 document.getElementById('logout').addEventListener('click',async()=>{if(CFG)return sbLogout();await encChain;KEY=null;UID=null;try{sessionStorage.removeItem(SESS);localStorage.removeItem(SESS)}catch(e){}P=JSON.parse(JSON.stringify(SAMPLE));LOGS=[];V.innerHTML='';showAuth('login','Tu es déconnecté.')});
-if(STANDALONE){document.getElementById('mode').textContent='Données enregistrées sur cet appareil';if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}
+if(STANDALONE){document.getElementById('mode').textContent='Données enregistrées sur cet appareil';if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(r=>r.update()).catch(()=>{})}
 if(CFG)sbStart();else if(STANDALONE)authStart();else{loadLocal();rebuild();initDb()}
 window.__coach={fitWorkout,zip,genPlan:()=>PLAN,parseFit,ics,SMAP:()=>SMAP};
 }
