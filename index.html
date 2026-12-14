@@ -11,9 +11,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Coach">
-<meta name="coach-version" content="202612141617">
-<script src="config.js?v=202612141617"></script>
-<script src="supabase.js?v=202612141617"></script>
+<meta name="coach-version" content="202612141636">
+<script src="config.js?v=202612141636"></script>
+<script src="supabase.js?v=202612141636"></script>
 <meta name="claude:search" content="Application de coaching pour la course, le trail, la natation, le vélo et le triathlon. Elle génère un plan d'entraînement jour par jour selon les objectifs de temps, le nombre de séances par semaine et les résultats passés, avec allures, zones, exercices et nutrition. On y saisit ou importe ses séances (fichiers FIT, GPX, TCX), le plan s'adapte, et on exporte les séances pour une montre Garmin ou un calendrier avec rappels.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -781,8 +781,9 @@ document.getElementById('backupIn').addEventListener('change',async e=>{const f=
 /* ---------- comptes synchronisés (Supabase) ---------- */
 const CFG=STANDALONE&&window.COACH_CONFIG&&window.COACH_CONFIG.url&&window.COACH_CONFIG.key&&window.supabase?window.COACH_CONFIG:null;
 let SB=null,SBUSER=null,syncT=null;
+function syncErr(e,t){const m=(e&&(e.message||e.code))||'';const net=!navigator.onLine||/fetch|network|Load failed/i.test(m);setMode(net?'hors ligne, '+t:'synchronisation impossible');if(!net)toast('Synchronisation impossible : '+m.slice(0,140))}
 function setMode(t){document.getElementById('mode').textContent=(SBUSER?SBUSER.email+' · ':'')+t}
-async function pushCloud(){if(!SB||!SBUSER)return;try{const{error}=await SB.from('coach_data').upsert({user_id:SBUSER.id,profile:P,logs:LOGS,updated_at:new Date().toISOString()});if(error)throw error;setMode('synchronisé')}catch(e){setMode('hors ligne, enregistré sur l’appareil')}}
+async function pushCloud(){if(!SB||!SBUSER)return;try{const{error}=await SB.from('coach_data').upsert({user_id:SBUSER.id,profile:P,logs:LOGS,updated_at:new Date().toISOString()});if(error)throw error;setMode('synchronisé')}catch(e){syncErr(e,'enregistré sur l’appareil')}}
 function cloudSave(){if(!SB||!SBUSER)return;clearTimeout(syncT);syncT=setTimeout(pushCloud,800)}
 const frErr=e=>{const m=(e&&e.message)||'';return /Invalid login/i.test(m)?'E-mail ou mot de passe incorrect.':/not confirmed/i.test(m)?'Confirme d’abord ton e-mail avec le lien reçu.':/already registered|already exists/i.test(m)?'Un compte existe déjà avec cet e-mail.':/Signups not allowed|signup.*disabled/i.test(m)?'La création de compte est fermée.':/at least|weak|short/i.test(m)?'Mot de passe trop faible : 8 caractères minimum.':/same.*password|different from the old/i.test(m)?'Choisis un mot de passe différent de l’ancien.':/rate limit|too many/i.test(m)?'Trop de tentatives, réessaie dans quelques minutes.':/fetch|network/i.test(m)?'Pas de connexion Internet.':'Erreur : '+m};
 async function localImport(mail,pw){const a=getAcc()[mail];
@@ -793,7 +794,7 @@ async function sbLogin(u,pw){SBUSER=u;LSK=LS+':sb:'+u.id;P=JSON.parse(JSON.strin
   if(data){P={...SAMPLE,...data.profile};P.adj={...(P.adj||{})};LOGS=Array.isArray(data.logs)?data.logs:[];saveLocal();rebuild();setMode('synchronisé')}
   else{const old=await localImport((u.email||'').toLowerCase(),pw);if(old&&old.P){P={...SAMPLE,...old.P};P.adj={...(P.adj||{})};LOGS=old.LOGS||[];saveLocal();rebuild();toast('Les données de cet appareil ont été rattachées à ton compte')}
    if(!P.sample||LOGS.length)pushCloud();else setMode('synchronisé')}}
- catch(e){setMode('hors ligne, données de l’appareil')}}
+ catch(e){syncErr(e,'données de l’appareil')}}
 async function sbStart(){try{SB=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}})}catch(e){authStart();return}
  const rec=/type=recovery|[?&]code=/.test(location.href);let shown=false;
  SB.auth.onAuthStateChange((ev)=>{if(ev==='PASSWORD_RECOVERY'){shown=true;showAuth('reset','Choisis ton nouveau mot de passe.')}else if(ev==='SIGNED_OUT'){SBUSER=null;P=JSON.parse(JSON.stringify(SAMPLE));LOGS=[];V.innerHTML='';showAuth('login','Tu es déconnecté.')}});
