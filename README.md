@@ -7,14 +7,7 @@ Application web d'entraînement pour la course, le trail, la natation, le vélo 
 - Journal : saisie manuelle ou import de fichiers .fit, .gpx, .tcx (exports Garmin Connect, Strava…), adaptation du volume selon le ressenti et la charge.
 - Export des séances pour montre Garmin (.fit), home trainer (.zwo) et calendrier avec rappels (.ics).
 - Installable sur l'écran d'accueil (PWA), fonctionne hors ligne.
-- Connexion par e-mail et mot de passe (Supabase) avec synchronisation des données entre appareils. Sans configuration, l'application fonctionne sans connexion et garde les données sur l'appareil.
+- Accès protégé par un compte (e-mail + mot de passe) créé sur l'appareil. Les données sont chiffrées (AES-GCM, clé dérivée du mot de passe par PBKDF2) et restent sur l'appareil : pas de serveur, pas de synchronisation, pas de réinitialisation du mot de passe. Pense à exporter une sauvegarde (Profil).
 
 ## Mise en ligne
 GitHub › Settings › Pages › Source : « Deploy from a branch », branche `main`, dossier `/ (root)`.
-
-## Activer la connexion (Supabase, gratuit)
-1. Crée un projet sur supabase.com.
-2. SQL Editor › New query : colle le contenu de `supabase-setup.sql`, puis Run.
-3. Authentication › URL Configuration : Site URL = l'adresse GitHub Pages du site ; ajoute la même adresse dans Redirect URLs.
-4. Project Settings › API Keys : copie l'URL du projet et la clé publishable (ou anon) dans `config.js`. Jamais la clé secrète.
-5. Crée ton compte depuis l'application, puis, pour la réserver à toi seul : Authentication › Sign In / Providers › désactive « Allow new users to sign up » et mets `signup: false` dans `config.js`.

@@ -11,8 +11,6 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Coach">
-<script src="config.js"></script>
-<script src="supabase.js"></script>
 <meta name="claude:search" content="Application de coaching pour la course, le trail, la natation, le vélo et le triathlon. Elle génère un plan d'entraînement jour par jour selon les objectifs de temps, le nombre de séances par semaine et les résultats passés, avec allures, zones, exercices et nutrition. On y saisit ou importe ses séances (fichiers FIT, GPX, TCX), le plan s'adapte, et on exporte les séances pour une montre Garmin ou un calendrier avec rappels.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -139,10 +137,13 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;p
 <div id="sheet" role="dialog" aria-modal="true"><div class="in" id="sheetIn"></div></div>
 <div id="toast" role="status"></div>
 <div id="auth" hidden><div class="in"><h1>Coach endurance</h1><p id="authTitle" style="margin:0;font-weight:700">Connexion</p><p id="authMsg" class="meta" style="margin:0" role="alert"></p>
-<form id="authForm"><label class="f" id="a_mailL">E-mail<input id="a_mail" type="email" autocomplete="username" required></label>
+<form id="authForm"><label class="f">E-mail (identifiant)<input id="a_mail" type="email" autocomplete="username" required></label>
 <label class="f">Mot de passe<input id="a_pw" type="password" autocomplete="current-password" minlength="8" required></label>
+<label class="f" id="a_pw2L">Confirme le mot de passe<input id="a_pw2" type="password" autocomplete="new-password" minlength="8"></label>
+<label style="display:flex;gap:8px;align-items:center;font-size:14px"><input id="a_rem" type="checkbox" style="width:22px;min-height:22px"> Rester connecté sur cet appareil</label>
 <button class="btn pri" type="submit" id="a_go">Se connecter</button></form>
-<div class="row"><button class="btn small" id="a_switch" type="button">Créer un compte</button><button class="btn small" id="a_forgot" type="button">Mot de passe oublié</button></div></div></div>
+<div class="row"><button class="btn small" id="a_switch" type="button">Créer un compte</button><button class="btn small" id="a_forgot" type="button">Mot de passe oublié</button></div>
+<p class="note" style="margin:0">Ton compte et tes données sont enregistrés sur cet appareil, chiffrés avec ton mot de passe.</p></div></div></div>
 <input type="file" id="fileIn" accept=".fit,.gpx,.tcx,.gz,.FIT,.GPX,.TCX" multiple hidden>
 <input type="file" id="backupIn" accept=".json" hidden>
 <script>
@@ -615,11 +616,13 @@ function logForm(l){l=l||{};const s=l.sid?SMAP[l.sid]:null;const d={id:l.id||'',
 
 /* ---------- stockage ---------- */
 const LS='coach-endurance.v1';let LSK=LS,DB=null,BASE=null;
-function saveLocal(){try{localStorage.setItem(LSK,JSON.stringify({P,LOGS}))}catch(e){}}
+let encChain=Promise.resolve();
+function saveLocal(){if(STANDALONE){if(!KEY)return;const snap={P,LOGS};encChain=encChain.then(async()=>localStorage.setItem(LSK,await enc(snap))).catch(()=>toast('Enregistrement impossible sur cet appareil'));return}
+ try{localStorage.setItem(LSK,JSON.stringify({P,LOGS}))}catch(e){}}
 function loadLocal(){try{const d=JSON.parse(localStorage.getItem(LSK)||'null');if(d&&d.P){P=d.P;LOGS=d.LOGS||[]}}catch(e){}}
-async function saveProfile(){saveLocal();cloudSave();if(DB)try{await DB.doc(BASE+'/profile').set(JSON.parse(JSON.stringify(P)))}catch(e){toast('Enregistré sur cet appareil seulement')}}
-async function saveLog(l){saveLocal();cloudSave();if(DB)try{await DB.doc(BASE+'/lists/logs/'+l.id).set(l)}catch(e){}}
-async function delLog(id){saveLocal();cloudSave();if(DB)try{await DB.doc(BASE+'/lists/logs/'+id).delete()}catch(e){}}
+async function saveProfile(){saveLocal();if(DB)try{await DB.doc(BASE+'/profile').set(JSON.parse(JSON.stringify(P)))}catch(e){toast('Enregistré sur cet appareil seulement')}}
+async function saveLog(l){saveLocal();if(DB)try{await DB.doc(BASE+'/lists/logs/'+l.id).set(l)}catch(e){}}
+async function delLog(id){saveLocal();if(DB)try{await DB.doc(BASE+'/lists/logs/'+id).delete()}catch(e){}}
 async function initDb(){try{if(STANDALONE||!window.claude||!window.claude.use)return;const[db,user]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);if(!db||!user)return;
  const id=await user.id();if(!id)return;const base='data/users/'+id;
  const tm=new Promise(r=>setTimeout(()=>r('t'),10000));
@@ -770,44 +773,50 @@ document.getElementById('fileIn').addEventListener('change',async e=>{const fs=[
 document.getElementById('backupIn').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const d=JSON.parse(await f.text());if(!d.P)throw 0;P={...SAMPLE,...d.P};LOGS=Array.isArray(d.LOGS)?d.LOGS:[];rebuild();await saveProfile();for(const l of LOGS)await saveLog(l);toast('Sauvegarde restaurée')}catch(err){toast('Fichier de sauvegarde illisible')}});
 
 
-/* ---------- comptes (version autonome, Supabase) ---------- */
-const CFG=STANDALONE&&window.COACH_CONFIG&&window.COACH_CONFIG.url&&window.COACH_CONFIG.key&&window.supabase?window.COACH_CONFIG:null;
-let SB=null,SBUSER=null,syncT=null,AMODE='login';
-function cloudSave(){if(!SB||!SBUSER)return;clearTimeout(syncT);syncT=setTimeout(async()=>{try{const{error}=await SB.from('coach_data').upsert({user_id:SBUSER.id,profile:P,logs:LOGS,updated_at:new Date().toISOString()});if(error)throw error;setMode('synchronisé')}catch(e){setMode('hors ligne, enregistré sur l’appareil')}},800)}
-function setMode(t){document.getElementById('mode').textContent=(SBUSER?SBUSER.email+' · ':'')+t}
-const AT={login:['Connexion','Se connecter'],signup:['Créer un compte','Créer mon compte'],forgot:['Mot de passe oublié','Recevoir un lien'],reset:['Nouveau mot de passe','Enregistrer le mot de passe']};
-function showAuth(mode,msg,err){AMODE=mode;const A=document.getElementById('auth');A.hidden=false;document.getElementById('authTitle').textContent=AT[mode][0];document.getElementById('a_go').textContent=AT[mode][1];
+/* ---------- comptes locaux (version autonome) ---------- */
+const ACC='coach-accounts.v1',SESS='coach-session.v1',te=new TextEncoder(),td=new TextDecoder();
+let KEY=null,UID=null,UMAIL='',AMODE='login';
+const b64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode.apply(null,u.subarray(i,i+8192));return btoa(s)};
+const ub64=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
+const getAcc=()=>{try{return JSON.parse(localStorage.getItem(ACC)||'{}')}catch(e){return {}}};
+async function derive(pw,salt){const base=await crypto.subtle.importKey('raw',te.encode(pw),'PBKDF2',false,['deriveBits']);
+ const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',salt,iterations:210000,hash:'SHA-256'},base,512));
+ return {ver:b64(await crypto.subtle.digest('SHA-256',bits.slice(0,32))),raw:bits.slice(32)}}
+const mkKey=raw=>crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+async function enc(o){const iv=crypto.getRandomValues(new Uint8Array(12));return JSON.stringify({iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:'AES-GCM',iv},KEY,te.encode(JSON.stringify(o))))})}
+async function dec(str){const o=JSON.parse(str);return JSON.parse(td.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:ub64(o.iv)},KEY,ub64(o.ct))))}
+const AT={login:['Connexion','Se connecter'],signup:['Créer un compte','Créer mon compte']};
+function showAuth(mode,msg,err){AMODE=mode;document.getElementById('auth').hidden=false;document.getElementById('authTitle').textContent=AT[mode][0];document.getElementById('a_go').textContent=AT[mode][1];
  const m=document.getElementById('authMsg');m.textContent=msg||'';m.className=err?'err':'meta';
- document.getElementById('a_mailL').hidden=mode==='reset';document.getElementById('a_mail').required=mode!=='reset';
- const pw=document.getElementById('a_pw');pw.closest('label').hidden=mode==='forgot';pw.required=mode!=='forgot';pw.autocomplete=mode==='login'?'current-password':'new-password';
- const sw=document.getElementById('a_switch');sw.hidden=mode==='reset'||(CFG.signup===false&&mode==='login');sw.textContent=mode==='login'?'Créer un compte':'J’ai déjà un compte';
- document.getElementById('a_forgot').hidden=mode!=='login';document.getElementById('logout').hidden=true;
- document.querySelector('main').hidden=true;document.querySelector('nav.tabs').hidden=true}
+ const su=mode==='signup';document.getElementById('a_pw2L').hidden=!su;document.getElementById('a_pw2').required=su;document.getElementById('a_pw').autocomplete=su?'new-password':'current-password';
+ const has=Object.keys(getAcc()).length>0;const sw=document.getElementById('a_switch');sw.textContent=su?'J’ai déjà un compte':'Créer un compte';sw.hidden=su&&!has;
+ document.getElementById('a_forgot').hidden=su;document.getElementById('logout').hidden=true;document.querySelector('main').hidden=true;document.querySelector('nav.tabs').hidden=true}
 function hideAuth(){document.getElementById('auth').hidden=true;document.querySelector('main').hidden=false;document.querySelector('nav.tabs').hidden=false;document.getElementById('logout').hidden=false}
-const frErr=e=>{const m=(e&&e.message)||'';return /Invalid login/i.test(m)?'E-mail ou mot de passe incorrect.':/not confirmed/i.test(m)?'Confirme d’abord ton e-mail avec le lien reçu.':/already registered|already exists/i.test(m)?'Un compte existe déjà avec cet e-mail.':/Signups not allowed|disabled/i.test(m)?'La création de compte est fermée.':/at least|weak|short/i.test(m)?'Mot de passe trop faible : 8 caractères minimum.':/rate limit|too many/i.test(m)?'Trop de tentatives, réessaie dans quelques minutes.':/fetch|network/i.test(m)?'Pas de connexion Internet.':'Erreur : '+m};
-async function onLogin(u){SBUSER=u;LSK=LS+':'+u.id;P=JSON.parse(JSON.stringify(SAMPLE));LOGS=[];loadLocal();hideAuth();rebuild();setMode('connexion…');
- try{const{data,error}=await SB.from('coach_data').select('profile,logs').eq('user_id',u.id).maybeSingle();if(error)throw error;
-  if(data){P={...SAMPLE,...data.profile};P.adj={...(P.adj||{})};LOGS=Array.isArray(data.logs)?data.logs:[];saveLocal();rebuild();setMode('synchronisé')}
-  else{let old=null;try{old=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}
-   if(old&&old.P&&!old.P.sample&&!localStorage.getItem(LS+':migrated')){P=old.P;LOGS=old.LOGS||[];localStorage.setItem(LS+':migrated','1');saveLocal();rebuild();toast('Tes données de cet appareil ont été rattachées à ton compte')}
-   if(!P.sample||LOGS.length)cloudSave();else setMode('synchronisé')}}
- catch(e){setMode('hors ligne, données de l’appareil')}}
-async function authStart(){try{SB=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}})}catch(e){loadLocal();rebuild();return}
- SB.auth.onAuthStateChange((ev,session)=>{if(ev==='PASSWORD_RECOVERY')showAuth('reset','Choisis ton nouveau mot de passe.');else if(ev==='SIGNED_OUT'){SBUSER=null;P=JSON.parse(JSON.stringify(SAMPLE));LOGS=[];showAuth('login')}});
- let session=null;try{session=(await SB.auth.getSession()).data.session}catch(e){}
- if(session&&!/type=recovery/.test(location.hash))onLogin(session.user);else if(!/type=recovery/.test(location.hash))showAuth('login')}
-document.getElementById('authForm').addEventListener('submit',async e=>{e.preventDefault();if(!SB)return;const mail=document.getElementById('a_mail').value.trim(),pw=document.getElementById('a_pw').value,go=document.getElementById('a_go');go.disabled=true;
- const back=location.origin+location.pathname;
- try{if(AMODE==='login'){const{data,error}=await SB.auth.signInWithPassword({email:mail,password:pw});if(error)throw error;document.getElementById('a_pw').value='';onLogin(data.user)}
-  else if(AMODE==='signup'){const{data,error}=await SB.auth.signUp({email:mail,password:pw,options:{emailRedirectTo:back}});if(error)throw error;if(data.session)onLogin(data.user);else showAuth('login','Compte créé. Ouvre le lien reçu par e-mail pour le confirmer, puis connecte-toi.')}
-  else if(AMODE==='forgot'){const{error}=await SB.auth.resetPasswordForEmail(mail,{redirectTo:back});if(error)throw error;showAuth('login','Si un compte existe pour cet e-mail, un lien de réinitialisation vient d’être envoyé.')}
-  else if(AMODE==='reset'){const{data,error}=await SB.auth.updateUser({password:pw});if(error)throw error;history.replaceState(null,'',location.pathname);toast('Mot de passe modifié');onLogin(data.user)}}
- catch(err){const m=document.getElementById('authMsg');m.textContent=frErr(err);m.className='err'}finally{go.disabled=false}});
+async function openAccount(id,mail,raw,remember){KEY=await mkKey(raw);UID=id;UMAIL=mail;LSK=LS+':'+id;P=JSON.parse(JSON.stringify(SAMPLE));LOGS=[];
+ const stored=localStorage.getItem(LSK);if(stored){const d=await dec(stored);P={...SAMPLE,...d.P};P.adj={...(P.adj||{})};LOGS=Array.isArray(d.LOGS)?d.LOGS:[]}
+ const sess=JSON.stringify({id,mail,k:b64(raw)});try{sessionStorage.setItem(SESS,sess);remember?localStorage.setItem(SESS,sess):localStorage.removeItem(SESS)}catch(e){}
+ document.getElementById('mode').textContent=mail+' · données chiffrées sur cet appareil';hideAuth();rebuild()}
+async function authStart(){if(!window.crypto||!crypto.subtle){document.getElementById('mode').textContent='Connexion indisponible (ouvre le site en https)';loadLocal();rebuild();return}
+ let s=null;try{s=JSON.parse(sessionStorage.getItem(SESS)||localStorage.getItem(SESS)||'null')}catch(e){}
+ if(s&&getAcc()[s.mail]){try{await openAccount(s.id,s.mail,ub64(s.k),!!localStorage.getItem(SESS));return}catch(e){}}
+ Object.keys(getAcc()).length?showAuth('login'):showAuth('signup','Crée ton compte pour accéder à l’application.')}
+document.getElementById('authForm').addEventListener('submit',async e=>{e.preventDefault();const mail=document.getElementById('a_mail').value.trim().toLowerCase(),pw=document.getElementById('a_pw').value,rem=document.getElementById('a_rem').checked,go=document.getElementById('a_go');
+ const fail=t=>{const m=document.getElementById('authMsg');m.textContent=t;m.className='err'};go.disabled=true;
+ try{const acc=getAcc();
+  if(AMODE==='signup'){if(pw.length<8)return fail('Mot de passe trop court : 8 caractères minimum.');if(pw!==document.getElementById('a_pw2').value)return fail('Les deux mots de passe ne sont pas identiques.');if(acc[mail])return fail('Un compte existe déjà avec cet e-mail sur cet appareil.');
+   const salt=crypto.getRandomValues(new Uint8Array(16)),d=await derive(pw,salt),id=uid();acc[mail]={id,salt:b64(salt),ver:d.ver,created:new Date().toISOString()};localStorage.setItem(ACC,JSON.stringify(acc));
+   let old=null;try{old=JSON.parse(localStorage.getItem(LS)||'null')}catch(err){}
+   await openAccount(id,mail,d.raw,rem);
+   if(old&&old.P){P={...SAMPLE,...old.P};LOGS=old.LOGS||[];rebuild();localStorage.removeItem(LS);toast('Tes données déjà saisies ont été rattachées à ton compte')}
+   saveLocal();await encChain;toast('Compte créé')}
+  else{const a=acc[mail];if(!a)return fail('E-mail ou mot de passe incorrect.');const d=await derive(pw,ub64(a.salt));if(d.ver!==a.ver)return fail('E-mail ou mot de passe incorrect.');await openAccount(a.id,mail,d.raw,rem)}
+  document.getElementById('a_pw').value='';document.getElementById('a_pw2').value=''}
+ catch(err){fail('Erreur : impossible d’ouvrir le compte sur cet appareil.')}finally{go.disabled=false}});
 document.getElementById('a_switch').addEventListener('click',()=>showAuth(AMODE==='login'?'signup':'login'));
-document.getElementById('a_forgot').addEventListener('click',()=>showAuth('forgot','Indique ton e-mail : tu recevras un lien pour choisir un nouveau mot de passe.'));
-document.getElementById('logout').addEventListener('click',async()=>{if(SB){clearTimeout(syncT);try{await SB.from('coach_data').upsert({user_id:SBUSER.id,profile:P,logs:LOGS,updated_at:new Date().toISOString()})}catch(e){}await SB.auth.signOut()}});
+document.getElementById('a_forgot').addEventListener('click',()=>showAuth('login','Sans serveur, le mot de passe ne peut pas être réinitialisé : tes données sont chiffrées avec lui. Crée un nouveau compte et restaure ta dernière sauvegarde (Profil › Importer une sauvegarde).',true));
+document.getElementById('logout').addEventListener('click',async()=>{await encChain;KEY=null;UID=null;try{sessionStorage.removeItem(SESS);localStorage.removeItem(SESS)}catch(e){}P=JSON.parse(JSON.stringify(SAMPLE));LOGS=[];V.innerHTML='';showAuth('login','Tu es déconnecté.')});
 if(STANDALONE){document.getElementById('mode').textContent='Données enregistrées sur cet appareil';if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}
-if(CFG)authStart();else{loadLocal();rebuild();initDb()}
+if(STANDALONE)authStart();else{loadLocal();rebuild();initDb()}
 window.__coach={fitWorkout,zip,genPlan:()=>PLAN,parseFit,ics,SMAP:()=>SMAP};
 }
 </script>
