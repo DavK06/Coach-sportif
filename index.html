@@ -11,6 +11,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Coach">
+<script src="config.js"></script>
+<script src="supabase.js"></script>
 <meta name="claude:search" content="Application de coaching pour la course, le trail, la natation, le vélo et le triathlon. Elle génère un plan d'entraînement jour par jour selon les objectifs de temps, le nombre de séances par semaine et les résultats passés, avec allures, zones, exercices et nutrition. On y saisit ou importe ses séances (fichiers FIT, GPX, TCX), le plan s'adapte, et on exporte les séances pour une montre Garmin ou un calendrier avec rappels.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -112,6 +114,9 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;p
 #sheet.on{display:flex}
 #sheet .in{background:var(--bg);width:min(760px,100%);max-height:92%;overflow:auto;border-radius:20px 20px 0 0;padding:18px max(16px,3vw) calc(24px + env(safe-area-inset-bottom,0px))}
 #sheet .x{float:right}
+#auth{position:fixed;inset:0;z-index:40;background:var(--brand);color:#fff;display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto}
+#auth[hidden]{display:none}#auth .in{background:var(--bg);color:var(--ink);border-radius:20px;padding:24px;width:min(420px,100%);display:grid;gap:12px}
+#auth form{display:grid;gap:12px}#auth .err{color:var(--acc);font-weight:600}
 #toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;display:none;z-index:30;max-width:90%}
 .gl dt{font-weight:700;margin-top:14px}.gl dd{margin:4px 0 0}
 .done-box{border:2px solid var(--swim);border-radius:12px;padding:10px 12px;margin-top:12px}
@@ -122,7 +127,7 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;p
 </style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<header class="top band"><div class="wrap"><b>Coach endurance</b><small id="mode">Non connecté · données sur cet appareil · <a href="https://claude.ai/login" target="_blank" rel="noopener" style="color:inherit">Se connecter</a></small></div></header>
+<header class="top band"><div class="wrap"><b>Coach endurance</b><button class="btn small" id="logout" hidden style="min-height:36px;color:#fff;background:transparent;border-color:rgba(255,255,255,.5)">Déconnexion</button><small id="mode">Non connecté · données sur cet appareil · <a href="https://claude.ai/login" target="_blank" rel="noopener" style="color:inherit">Se connecter</a></small></div></header>
 <main id="view"><div class="band"><p>Chargement du programme…</p></div></main>
 <nav class="tabs" aria-label="Navigation">
 <a href="#aujourdhui" data-t="aujourdhui"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg>Aujourd'hui</a>
@@ -133,6 +138,11 @@ table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;p
 </nav>
 <div id="sheet" role="dialog" aria-modal="true"><div class="in" id="sheetIn"></div></div>
 <div id="toast" role="status"></div>
+<div id="auth" hidden><div class="in"><h1>Coach endurance</h1><p id="authTitle" style="margin:0;font-weight:700">Connexion</p><p id="authMsg" class="meta" style="margin:0" role="alert"></p>
+<form id="authForm"><label class="f" id="a_mailL">E-mail<input id="a_mail" type="email" autocomplete="username" required></label>
+<label class="f">Mot de passe<input id="a_pw" type="password" autocomplete="current-password" minlength="8" required></label>
+<button class="btn pri" type="submit" id="a_go">Se connecter</button></form>
+<div class="row"><button class="btn small" id="a_switch" type="button">Créer un compte</button><button class="btn small" id="a_forgot" type="button">Mot de passe oublié</button></div></div></div>
 <input type="file" id="fileIn" accept=".fit,.gpx,.tcx,.gz,.FIT,.GPX,.TCX" multiple hidden>
 <input type="file" id="backupIn" accept=".json" hidden>
 <script>
@@ -604,12 +614,12 @@ function logForm(l){l=l||{};const s=l.sid?SMAP[l.sid]:null;const d={id:l.id||'',
  SI.dataset.rpe=d.rpe}
 
 /* ---------- stockage ---------- */
-const LS='coach-endurance.v1';let DB=null,BASE=null;
-function saveLocal(){try{localStorage.setItem(LS,JSON.stringify({P,LOGS}))}catch(e){}}
-function loadLocal(){try{const d=JSON.parse(localStorage.getItem(LS)||'null');if(d&&d.P){P=d.P;LOGS=d.LOGS||[]}}catch(e){}}
-async function saveProfile(){saveLocal();if(DB)try{await DB.doc(BASE+'/profile').set(JSON.parse(JSON.stringify(P)))}catch(e){toast('Enregistré sur cet appareil seulement')}}
-async function saveLog(l){saveLocal();if(DB)try{await DB.doc(BASE+'/lists/logs/'+l.id).set(l)}catch(e){}}
-async function delLog(id){saveLocal();if(DB)try{await DB.doc(BASE+'/lists/logs/'+id).delete()}catch(e){}}
+const LS='coach-endurance.v1';let LSK=LS,DB=null,BASE=null;
+function saveLocal(){try{localStorage.setItem(LSK,JSON.stringify({P,LOGS}))}catch(e){}}
+function loadLocal(){try{const d=JSON.parse(localStorage.getItem(LSK)||'null');if(d&&d.P){P=d.P;LOGS=d.LOGS||[]}}catch(e){}}
+async function saveProfile(){saveLocal();cloudSave();if(DB)try{await DB.doc(BASE+'/profile').set(JSON.parse(JSON.stringify(P)))}catch(e){toast('Enregistré sur cet appareil seulement')}}
+async function saveLog(l){saveLocal();cloudSave();if(DB)try{await DB.doc(BASE+'/lists/logs/'+l.id).set(l)}catch(e){}}
+async function delLog(id){saveLocal();cloudSave();if(DB)try{await DB.doc(BASE+'/lists/logs/'+id).delete()}catch(e){}}
 async function initDb(){try{if(STANDALONE||!window.claude||!window.claude.use)return;const[db,user]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);if(!db||!user)return;
  const id=await user.id();if(!id)return;const base='data/users/'+id;
  const tm=new Promise(r=>setTimeout(()=>r('t'),10000));
@@ -759,8 +769,45 @@ document.getElementById('fileIn').addEventListener('change',async e=>{const fs=[
  route();toast(`${ok} séance(s) importée(s)${ko?`, ${ko} fichier(s) illisible(s)`:''}. Vérifie le RPE estimé.`)});
 document.getElementById('backupIn').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;try{const d=JSON.parse(await f.text());if(!d.P)throw 0;P={...SAMPLE,...d.P};LOGS=Array.isArray(d.LOGS)?d.LOGS:[];rebuild();await saveProfile();for(const l of LOGS)await saveLog(l);toast('Sauvegarde restaurée')}catch(err){toast('Fichier de sauvegarde illisible')}});
 
+
+/* ---------- comptes (version autonome, Supabase) ---------- */
+const CFG=STANDALONE&&window.COACH_CONFIG&&window.COACH_CONFIG.url&&window.COACH_CONFIG.key&&window.supabase?window.COACH_CONFIG:null;
+let SB=null,SBUSER=null,syncT=null,AMODE='login';
+function cloudSave(){if(!SB||!SBUSER)return;clearTimeout(syncT);syncT=setTimeout(async()=>{try{const{error}=await SB.from('coach_data').upsert({user_id:SBUSER.id,profile:P,logs:LOGS,updated_at:new Date().toISOString()});if(error)throw error;setMode('synchronisé')}catch(e){setMode('hors ligne, enregistré sur l’appareil')}},800)}
+function setMode(t){document.getElementById('mode').textContent=(SBUSER?SBUSER.email+' · ':'')+t}
+const AT={login:['Connexion','Se connecter'],signup:['Créer un compte','Créer mon compte'],forgot:['Mot de passe oublié','Recevoir un lien'],reset:['Nouveau mot de passe','Enregistrer le mot de passe']};
+function showAuth(mode,msg,err){AMODE=mode;const A=document.getElementById('auth');A.hidden=false;document.getElementById('authTitle').textContent=AT[mode][0];document.getElementById('a_go').textContent=AT[mode][1];
+ const m=document.getElementById('authMsg');m.textContent=msg||'';m.className=err?'err':'meta';
+ document.getElementById('a_mailL').hidden=mode==='reset';document.getElementById('a_mail').required=mode!=='reset';
+ const pw=document.getElementById('a_pw');pw.closest('label').hidden=mode==='forgot';pw.required=mode!=='forgot';pw.autocomplete=mode==='login'?'current-password':'new-password';
+ const sw=document.getElementById('a_switch');sw.hidden=mode==='reset'||(CFG.signup===false&&mode==='login');sw.textContent=mode==='login'?'Créer un compte':'J’ai déjà un compte';
+ document.getElementById('a_forgot').hidden=mode!=='login';document.getElementById('logout').hidden=true;
+ document.querySelector('main').hidden=true;document.querySelector('nav.tabs').hidden=true}
+function hideAuth(){document.getElementById('auth').hidden=true;document.querySelector('main').hidden=false;document.querySelector('nav.tabs').hidden=false;document.getElementById('logout').hidden=false}
+const frErr=e=>{const m=(e&&e.message)||'';return /Invalid login/i.test(m)?'E-mail ou mot de passe incorrect.':/not confirmed/i.test(m)?'Confirme d’abord ton e-mail avec le lien reçu.':/already registered|already exists/i.test(m)?'Un compte existe déjà avec cet e-mail.':/Signups not allowed|disabled/i.test(m)?'La création de compte est fermée.':/at least|weak|short/i.test(m)?'Mot de passe trop faible : 8 caractères minimum.':/rate limit|too many/i.test(m)?'Trop de tentatives, réessaie dans quelques minutes.':/fetch|network/i.test(m)?'Pas de connexion Internet.':'Erreur : '+m};
+async function onLogin(u){SBUSER=u;LSK=LS+':'+u.id;P=JSON.parse(JSON.stringify(SAMPLE));LOGS=[];loadLocal();hideAuth();rebuild();setMode('connexion…');
+ try{const{data,error}=await SB.from('coach_data').select('profile,logs').eq('user_id',u.id).maybeSingle();if(error)throw error;
+  if(data){P={...SAMPLE,...data.profile};P.adj={...(P.adj||{})};LOGS=Array.isArray(data.logs)?data.logs:[];saveLocal();rebuild();setMode('synchronisé')}
+  else{let old=null;try{old=JSON.parse(localStorage.getItem(LS)||'null')}catch(e){}
+   if(old&&old.P&&!old.P.sample&&!localStorage.getItem(LS+':migrated')){P=old.P;LOGS=old.LOGS||[];localStorage.setItem(LS+':migrated','1');saveLocal();rebuild();toast('Tes données de cet appareil ont été rattachées à ton compte')}
+   if(!P.sample||LOGS.length)cloudSave();else setMode('synchronisé')}}
+ catch(e){setMode('hors ligne, données de l’appareil')}}
+async function authStart(){try{SB=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}})}catch(e){loadLocal();rebuild();return}
+ SB.auth.onAuthStateChange((ev,session)=>{if(ev==='PASSWORD_RECOVERY')showAuth('reset','Choisis ton nouveau mot de passe.');else if(ev==='SIGNED_OUT'){SBUSER=null;P=JSON.parse(JSON.stringify(SAMPLE));LOGS=[];showAuth('login')}});
+ let session=null;try{session=(await SB.auth.getSession()).data.session}catch(e){}
+ if(session&&!/type=recovery/.test(location.hash))onLogin(session.user);else if(!/type=recovery/.test(location.hash))showAuth('login')}
+document.getElementById('authForm').addEventListener('submit',async e=>{e.preventDefault();if(!SB)return;const mail=document.getElementById('a_mail').value.trim(),pw=document.getElementById('a_pw').value,go=document.getElementById('a_go');go.disabled=true;
+ const back=location.origin+location.pathname;
+ try{if(AMODE==='login'){const{data,error}=await SB.auth.signInWithPassword({email:mail,password:pw});if(error)throw error;document.getElementById('a_pw').value='';onLogin(data.user)}
+  else if(AMODE==='signup'){const{data,error}=await SB.auth.signUp({email:mail,password:pw,options:{emailRedirectTo:back}});if(error)throw error;if(data.session)onLogin(data.user);else showAuth('login','Compte créé. Ouvre le lien reçu par e-mail pour le confirmer, puis connecte-toi.')}
+  else if(AMODE==='forgot'){const{error}=await SB.auth.resetPasswordForEmail(mail,{redirectTo:back});if(error)throw error;showAuth('login','Si un compte existe pour cet e-mail, un lien de réinitialisation vient d’être envoyé.')}
+  else if(AMODE==='reset'){const{data,error}=await SB.auth.updateUser({password:pw});if(error)throw error;history.replaceState(null,'',location.pathname);toast('Mot de passe modifié');onLogin(data.user)}}
+ catch(err){const m=document.getElementById('authMsg');m.textContent=frErr(err);m.className='err'}finally{go.disabled=false}});
+document.getElementById('a_switch').addEventListener('click',()=>showAuth(AMODE==='login'?'signup':'login'));
+document.getElementById('a_forgot').addEventListener('click',()=>showAuth('forgot','Indique ton e-mail : tu recevras un lien pour choisir un nouveau mot de passe.'));
+document.getElementById('logout').addEventListener('click',async()=>{if(SB){clearTimeout(syncT);try{await SB.from('coach_data').upsert({user_id:SBUSER.id,profile:P,logs:LOGS,updated_at:new Date().toISOString()})}catch(e){}await SB.auth.signOut()}});
 if(STANDALONE){document.getElementById('mode').textContent='Données enregistrées sur cet appareil';if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}
-loadLocal();rebuild();initDb();
+if(CFG)authStart();else{loadLocal();rebuild();initDb()}
 window.__coach={fitWorkout,zip,genPlan:()=>PLAN,parseFit,ics,SMAP:()=>SMAP};
 }
 </script>
